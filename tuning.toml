@@ -24,7 +24,15 @@ hull_beam = 13.0
 freeboard = 7.0          # how high her side stands above the sea
 roll_deg = 1.5           # each way
 roll_period = 7.0        # seconds
-hits_to_strike = 12
+hits_to_strike = 30      # hull hits by round or chain shot, for every ship
+rig_length = 36.0        # metres: the box of masts, yards and sails chain can cut
+rig_beam = 18.0          # across her, with the yards braced round
+rig_height = 42.0        # her mastheads above the sea
+rig_cut = 0.04           # sail power each rigging hit takes
+rig_floor = 0.35         # the least she keeps
+crews = 12               # gun crews of the crew's ship, one a gun
+shift_time = 15.0        # seconds for a crew to cross to the other side's guns
+grape_per_crew = 4       # grape balls into her that cost one gun crew
 
 [gunnery]
 muzzle_speed = 220.0     # m/s: about 500 m at 3 degrees, 1,700 at 10, no drag
@@ -38,6 +46,10 @@ reload = 8.0             # seconds
 height_upper = 5.5       # metres above the sea
 height_lower = 3.0
 shell_life = 20.0
+chain_speed = 0.7        # chain shot's share of muzzle_speed: shorter reach
+grape_speed = 0.8
+grape_balls = 9          # balls in a charge of grape
+grape_spread_deg = 1.2   # each way: about 6 m wide at 300 m
 
 [view]
 width_deg = 150.0        # 6:30 to 11:30 on the port side
@@ -53,15 +65,24 @@ walk_speed = 4.5         # m/s
 reach = 1.6              # metres
 
 [crew]
-# The AI gun crews on every gun no player mans. They lay on the enemy and fire
-# as she bears when the captain at the helm orders it (a at the helm).
+# The gun crews of every ship. Ours work every gun no player mans, load the shot
+# the captain names (start at the helm) and fire as she bears when the captain
+# orders it (a at the helm). Hers are in [enemy].
 aim_height = 2.5         # metres up her side they aim at
+chain_aim_height = 20.0  # and up into her rigging with chain
 error_train_deg = 1.0    # widest error each way, drawn afresh for every shot
 error_elev_deg = 0.25
 lay_tolerance_deg = 0.15 # how near the lay before they fire
 
 [enemy]
-course = 90.0            # compass degrees: east
+# The computer's captain keeps her band and, inside it, brings us abeam. Her
+# crew pool works one broadside and crosses to the other when the fight does.
 near = 220.0             # metres: she opens inside this
 far = 1300.0             # and closes past this
+range = 500.0            # metres: between them she edges in or out to this, abeam
 sail = 1                 # battle sails
+crews = 6                # gun crews: one broadside of her twelve guns
+error_train_deg = 2.0    # her crews lay worse than ours
+error_elev_deg = 1.0
+grape_range = 160.0      # metres: grape inside this
+chain_range = 450.0      # chain from her upper battery inside this, at our rigging

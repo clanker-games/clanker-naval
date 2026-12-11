@@ -214,6 +214,25 @@ b..b..b.
 ....b.b.
 ..b.....
 
+# A shot hole from above, where a ball went into her side: two shapes.
+sprite scar_top
+origin 3 3
+..h..h.
+...g...
+.gekeg.
+h.kke.h
+.gekeg.
+...g...
+..h....
+
+.h.....
+..g.g.h
+.gkke..
+..ekkg.
+.geeg..
+h...g..
+.....h.
+
 # A splash, near: six frames, origin on the water.
 sprite splash_near
 origin 16 47

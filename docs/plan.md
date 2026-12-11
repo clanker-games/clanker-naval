@@ -4,7 +4,24 @@ The milestones are in `design.md`. This is where the work stands.
 
 ## Status, 2026-12-11
 
-**M2 (co-op) is built and tested headless, with rollback sync checked in memory for 2 and 4 peers. Neither M1 nor M2 has been played in the window or over a real network yet.** The game starts at `start = "open_sea"`; the other starts are for tuning and the tests.
+**M3 (the enemy fights back) is built and tested headless, with rollback sync checked in memory for 2 and 4 peers. M1 to M3 have not been played in the window or over a real network yet.** The game starts at `start = "open_sea"`; the other starts are for tuning and the tests.
+
+### M3
+
+- Built:
+  - **Her gun crews** (`gun_crews.rs`): one `work` for both ships. Each ship has a pool of crews (`[ship] crews` ours, `[enemy] crews` hers), each at one gun (`GunCrew`), standing at the side toward her target (`engaged`). When the target passes more than 105 degrees off that beam, idle crews and then the far side's crews go to the new side, arriving after `shift_time` (`CrewShifted`). Her crews lay by the same `lay_with` as ours, with her own error (`[enemy] error_*`), and always fire as she bears.
+  - **Her helm** (`sailing.rs`): inside her band she turns her nearer beam to us, edged up to 30 degrees to hold `[enemy] range`, still out of irons.
+  - **Damage to our ship** (`gunnery.rs`): hits land on whichever ship they meet, ours too. Round and chain in the hull count to `hits_to_strike` (now 30) and leave a shot hole (`Scar`, up to 24 a ship); a struck ship's guns fall silent and she loses way.
+  - **Chain and grape** (`gunnery.rs`): `Shot` on each gun (`shot` in her, `next_shot` after she fires). Chain is slower, aimed at the rigging (an oriented box around the masts, tested only for chain) and each hit there cuts `sail_power` by `rig_cut` down to `rig_floor`. Grape fires `grape_balls` balls with a random spread; every `grape_per_crew` balls in a hull kill the crew of the nearest gun on that side and deck (`CrewLost`). The computer loads by range (`enemy_shot`).
+  - **Controls** (`crew.rs`): `start` at a gun changes that gun's shot (`choose_shot`: a loaded gun reloads in full, a loading one swaps free); at the helm it changes what the crews load (`ChoseShot`).
+  - **Views**: the gun view shows the loaded shot or the one loading, our hull count, chain spinning near, grape and rigging strikes, her shot striking our own side, and a WE STRIKE OUR COLOURS banner. The deck view draws only manned guns' crews (crossing crews walk the centreline), shot holes on both hulls, and HULL, RIG and CREWS in the panel. A `scar_top` sprite was added (`art/make_assets.py`).
+- Choices made are under "Defaults taken in M3" in `design.md`.
+- Balance, headless at `start = "helm"`, three seeds: with our crews firing she strikes in about 34 s, having hit us 11 to 15 times; with our crews holding fire we strike in 100 to 120 s. She holds 300 to 350 m (the wind edge keeps her from her 500 m), so she fires chain from her weather deck and round below; grape comes only inside 160 m.
+- Checks, as tests (51 in all, 13 new in `combat.rs`): she fires back and hits us in a minute; a ship with no crews never fires; 30 hits and we strike and our guns stay silent; her 6 crews stand at the engaged side and cross in `shift_time` when we cross her; 12 crews man all our guns; laid chain cuts her rigging, not her hull, and sail power falls to the floor; grape is a spread of 9 balls that kills crews and does not hole her; a lost crew leaves the nearest gun on that side silent; the computer's shot by range; `choose_shot`'s reload rules; `start` at a gun and at the helm; determinism and restore through a battle. `gunnery.rs` and `view.rs` tests now take her crews off so she does not answer. `cost.rs` now fires grape from every gun of both ships.
+- Sync results (release build, `rollback.rs`, she now fires in every run): 2 peers, 2 to 6 frames of lag and 10% loss: no desync, about 0.7 frames resimulated a frame, deepest 7, never waited. 4 peers, same link: no desync, 1.6 to 1.7 a frame, deepest 8. 4 peers on a bad link (4 to 12 frames, 25% loss): no desync, 2.7 a frame, deepest 12, waited 10 to 18 frames in 900. Longest frame of rollback work 0.8 ms.
+- **Frame cost**: a sim step with grape from all 24 guns in the air (216 balls, about 82 on average over 10 s), four seats and the crews firing costs about 0.01 ms, so a 12-frame rollback is about 0.12 ms.
+- Screenshots: `docs/shots/m3_helm_damage.png` (the deck view at the helm mid-battle, hull 7/30), `docs/shots/m3_gun_view.png` (the port waist gun, our hull count).
+- Not tested: `cargo play` in a window, and two machines over iroh.
 
 ### M2
 
@@ -38,5 +55,7 @@ The milestones are in `design.md`. This is where the work stands.
 
 ## Next
 
-- The owner plays M1 and M2 and judges: whether laying a gun by eye and reading the splash is satisfying at 200 to 600 m; whether the enemy reads well enough on the ladder (`ladder_scale`, `vertical_scale`); the deck view's orientation; how good the AI crews should be (`[crew]`).
+- The owner plays M1 to M3 and judges: whether she is too hard or too easy (`[enemy] error_*`, `crews`, `range`; `[ship] hits_to_strike`); whether chain and grape feel worth loading; whether 15 s is right for crews to cross.
+- M4, the damage model: the open question in `design.md`. M3's hull count, rigging cut and grape crew losses are placeholders for it.
+- From M1 and M2, also to judge: whether laying a gun by eye and reading the splash is satisfying at 200 to 600 m; whether the enemy reads well enough on the ladder (`ladder_scale`, `vertical_scale`); the deck view's orientation; how good the AI crews should be (`[crew]`).
 - A first co-op game over iroh on two machines, with `cargo play`.

@@ -53,7 +53,8 @@ fn the_view_is_wider_than_the_arc_and_holds_all_of_it() {
 
 #[test]
 fn a_ship_forward_of_the_arc_is_seen_but_the_gun_cannot_bear_on_her() {
-    let mut world = world("target_forward");
+    // Her crews are taken off, so the only shells are ours.
+    let mut world = world_with("target_forward", |t| t.enemy.crews = 0);
     // Train hard toward the bow, then try every elevation.
     hold(&mut world, RIGHT, 600);
     let arc = angle::rad(world.tuning.gunnery.arc_deg);
@@ -74,7 +75,7 @@ fn a_ship_forward_of_the_arc_is_seen_but_the_gun_cannot_bear_on_her() {
         w.ships[0].guns[1].elevation = angle::rad(tenths as f32 / 10.0);
         let mut events = press(&mut w, A);
         events.extend(hold(&mut w, Input::NONE, 900));
-        assert!(!events.iter().any(|e| matches!(e, naval::Event::Hit { .. })), "a hit at {tenths}/10 degrees");
+        assert!(!events.iter().any(|e| matches!(e, naval::Event::Hit { ship: 1, .. })), "a hit at {tenths}/10 degrees");
     }
 }
 

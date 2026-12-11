@@ -12,7 +12,8 @@ use engine::prelude::*;
 use crate::angle::{self, PI};
 use crate::crew::Deck;
 use crate::gunnery::{self, Board, EffectKind};
-use crate::hud::{self, BRASS, FOAM, NAVY, SAIL, SEA, SMOKE, WOOD, YELLOW};
+use crate::hud::{self, BRASS, FOAM, NAVY, RED, SAIL, SEA, SMOKE, WOOD, YELLOW};
+use crate::gunnery::Shot;
 use crate::sailing::Side;
 use crate::space;
 use crate::tuning::Tuning;
@@ -168,7 +169,8 @@ pub fn draw(world: &World, _seat: u32, i: u32, d: &mut DrawList) {
         }
     }
     for (k, e) in world.effects.iter().enumerate() {
-        if e.kind == EffectKind::Muzzle && e.ship == own.id {
+        // Our own flash and the blows on our own ship are drawn up close, below.
+        if e.ship == own.id && matches!(e.kind, EffectKind::Muzzle | EffectKind::Hit | EffectKind::Grape | EffectKind::Rigging) {
             continue;
         }
         things.push((e.pos.flat().distance(lens.eye), e.id, Thing::Effect(k)));
@@ -186,8 +188,12 @@ pub fn draw(world: &World, _seat: u32, i: u32, d: &mut DrawList) {
                 if *dist > 6.0
                     && let Some((p, dist)) = lens.project(shell.pos)
                 {
-                    let name = if dist < 160.0 { "shot_round" } else { "shot_round_far" };
-                    d.sprite(name, p).tag("shell", shell.id);
+                    let (name, frame) = match shell.shot {
+                        Shot::Chain if dist < 220.0 => ("shot_chain", ((tick + u64::from(shell.id)) / 4 % 4) as u32),
+                        Shot::Round if dist < 160.0 => ("shot_round", 0),
+                        _ => ("shot_round_far", 0),
+                    };
+                    d.sprite(name, p).frame(frame).tag("shell", shell.id);
                 }
             }
         }
@@ -207,7 +213,37 @@ pub fn draw(world: &World, _seat: u32, i: u32, d: &mut DrawList) {
     }
     draw_gun(world, &lens, i, d);
     draw_arc(world, &lens, i, d);
+    blows_on_us(world, &lens, d);
     gun_hud(world, i, d);
+}
+
+/// Shot striking our own ship, seen from the gun: splinters over the side
+/// where it struck if that is in view, and torn canvas overhead for chain.
+fn blows_on_us(world: &World, lens: &Lens, d: &mut DrawList) {
+    let own = world.own_ship();
+    for e in world.effects.iter().filter(|e| e.ship == own.id) {
+        let age = e.age(world.tick);
+        let rel = lens.bearing_of(e.pos.flat());
+        if !lens.sees(rel) {
+            continue;
+        }
+        let x = lens.x_of(rel).round();
+        match e.kind {
+            EffectKind::Hit if age < 9 => {
+                d.sprite("burst_near", vec2(x, 314.0)).frame((age / 3) as u32).tag("hit", e.id);
+            }
+            EffectKind::Hit if age < 48 => {
+                d.sprite("smoke_mid", vec2(x, 300.0 - age as f32 * 0.3)).frame((age / 10).min(4) as u32).tag("hit", e.id);
+            }
+            EffectKind::Grape if age < 9 => {
+                d.sprite("burst_mid", vec2(x, 318.0)).frame((age / 3) as u32).tag("hit", e.id);
+            }
+            EffectKind::Rigging if age < 12 => {
+                d.sprite("burst_mid", vec2(x, 24.0 + age as f32 * 2.0)).frame((age / 4).min(2) as u32).tag("hit", e.id);
+            }
+            _ => {}
+        }
+    }
 }
 
 /// An enemy ship at her step of the range ladder.
@@ -265,6 +301,29 @@ fn draw_effect(world: &World, lens: &Lens, k: usize, d: &mut DrawList) {
                 let name = if dist < 300.0 { "flash_mid" } else { "flash_far" };
                 d.sprite(name, p).frame((age / 3) as u32).tag("flash", e.id);
             }
+            // Her gunsmoke hangs along her side.
+            let name = if dist < 300.0 { "smoke_mid" } else { "smoke_far" };
+            d.sprite(name, p - vec2(0.0, age as f32 * 0.1)).frame((age / 12).min(4) as u32).tag("smoke", e.id);
+        }
+        EffectKind::Spatter => {
+            let name = if dist < 150.0 { "splash_mid" } else { "splash_far" };
+            d.sprite(name, p).frame((age / 4).min(5) as u32).tag("splash", e.id);
+        }
+        EffectKind::Grape => {
+            if age < 9 && dist < 400.0 {
+                d.sprite("burst_mid", p).frame((age / 3) as u32).tag("hit", e.id);
+            } else if age < 6 {
+                d.sprite("flash_far", p).frame((age / 2) as u32).tag("hit", e.id);
+            }
+        }
+        EffectKind::Rigging => {
+            // Torn canvas and splinters among her sails.
+            let name = if dist < 250.0 { "burst_mid" } else { "flash_far" };
+            if age < 9 {
+                d.sprite(name, p).frame((age / 3) as u32).tag("hit", e.id);
+            }
+            let name = if dist < 250.0 { "smoke_mid" } else { "smoke_far" };
+            d.sprite(name, p + vec2(0.0, age as f32 * 0.25)).frame((age / 8).min(4) as u32).tag("hit", e.id);
         }
     }
 }
@@ -391,17 +450,24 @@ fn gun_hud(world: &World, i: u32, d: &mut DrawList) {
         format!("{:.0} {}", t.abs(), if fwd { "FORWARD" } else { "AFT" })
     };
     hud::text(d, vec2(36.0, 38.0), format!("ELEV {e:+.1}  {toward}"), FOAM);
+    let shot = gun.shot.name();
     if ship.struck || gun.reload == 0 {
-        hud::text(d, vec2(36.0, 50.0), "LOADED", YELLOW);
+        hud::text(d, vec2(36.0, 50.0), format!("{shot} LOADED"), YELLOW);
     } else {
         let total = (world.tuning.gunnery.reload * 60.0).max(1.0);
         let done = 1.0 - gun.reload as f32 / total;
-        hud::text(d, vec2(36.0, 50.0), "LOADING", SMOKE[3]);
+        hud::text(d, vec2(36.0, 50.0), shot, SMOKE[3]);
         d.rect(Rect::new(100.0, 52.0, 100.0, 5.0), SMOKE[0]).tag("hud", 3);
         d.rect(Rect::new(100.0, 52.0, (100.0 * done).round(), 5.0), BRASS[1]).tag("hud", 3);
     }
+    let strike = world.tuning.ship.hits_to_strike;
+    if ship.hits > 0 && !ship.struck {
+        hud::text(d, vec2(SCREEN_W - 140.0, 38.0), format!("OUR HULL {}/{strike}", ship.hits), RED[2]);
+    }
     if let Some(enemy) = world.ships.iter().find(|s| s.side == Side::Theirs) {
-        if enemy.struck {
+        if ship.struck {
+            hud::big(d, SCREEN_W / 2.0, 70.0, "WE STRIKE OUR COLOURS", RED[2]);
+        } else if enemy.struck {
             hud::big(d, SCREEN_W / 2.0, 70.0, "SHE STRIKES HER COLOURS", YELLOW);
         } else if enemy.hits > 0 {
             hud::text(d, vec2(SCREEN_W - 140.0, 26.0), format!("HITS {}/{}", enemy.hits, world.tuning.ship.hits_to_strike), FOAM);
@@ -410,5 +476,5 @@ fn gun_hud(world: &World, i: u32, d: &mut DrawList) {
     let order = ship.order;
     let color = if order == crate::Order::FireAsSheBears { YELLOW } else { SAIL[1] };
     hud::text(d, vec2(SCREEN_W - 8.0 - (6 + order.name().len()) as f32 * 8.0, SCREEN_H - 14.0), format!("GUNS: {}", order.name()), color);
-    hud::text(d, vec2(36.0, SCREEN_H - 14.0), "ARROWS AIM   A FIRE   B STAND DOWN", SAIL[2]);
+    hud::text(d, vec2(36.0, SCREEN_H - 14.0), "ARROWS AIM  A FIRE  START SHOT  B STAND DOWN", SAIL[2]);
 }

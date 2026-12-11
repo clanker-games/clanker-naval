@@ -39,15 +39,16 @@ Sail into a position with the wind, man the guns, lay them by eye on a target in
 - **The view is wider than the arc on purpose.** The port arc is about 8 to 10 o'clock; the view about 6:30 to 11:30. A ship outside the arc is seen, and the gun cannot bear on her: the crew has to turn the ship.
 - The lower battery's eye is lower, so it sees more hull and water; the upper battery's view has more rigging and sky.
 - **The range ladder**: the enemy is drawn with one of 13 sprites made for distances, from a hull 320 px long to 4 px, the one nearest to how long her hull would really look. The owner asked for many zoomed in and out sprites for this.
-- **Shells** fly in three axes under gravity, with the ship's own way added, for seconds at long range. A shell that meets a hull before the sea hits her; one that meets the sea splashes, and the splash is the range cue. Ammunition is round, chain and grape; M1 has round shot only.
+- **Shells** fly in three axes under gravity, with the ship's own way added, for seconds at long range. A shell that meets a hull before the sea hits her; one that meets the sea splashes, and the splash is the range cue. Ammunition is round, chain and grape (M3): chain is slower, shorter and cuts rigging; grape is a spread of small balls that kills gun crews.
 
 ### Damage
 
-- M1: hit points. A hull hit counts; at `hits_to_strike` (12) she strikes her colours. See the open questions.
+- M1: hit points. A hull hit counts; at `hits_to_strike` she strikes her colours. See the open questions.
+- M3: both ships take the same damage. Round and chain in the hull count toward `hits_to_strike` (30); chain in the rigging cuts sail power; grape costs gun crews. The full model (where hits land, repairs, shot-away rigging, listing) is M4.
 
 ### The computer's ships
 
-- Sail by the same rules. M1's captain holds a course, closes from beyond `far`, opens inside `near`, and keeps out of irons. Its crew is an abstract pool that works the guns once firing is built.
+- Sail by the same rules. M1's captain holds a course, closes from beyond `far`, opens inside `near`, and keeps out of irons. Its crew is an abstract pool of gun crews (M3) that works her guns under the same rules as ours, at the side she fights. From M3 she turns to hold her broadside at about `range`.
 
 ### The crew and multiplayer
 
@@ -114,9 +115,21 @@ Defaults taken in M2, each easy to change:
 - **Two friends never share a station**: a gun or the helm someone holds is out of reach for the others.
 - **No one may join a battle already running.** A seat whose player drops goes below and the AI takes her gun back.
 
+Defaults taken in M3, each easy to change in `tuning.toml`:
+
+- **Both ships have a pool of gun crews**, ours 12 (every gun) and hers 6 (one broadside). A crew works one gun; the pool stands at the side toward the target. When the target passes more than 105 degrees off that beam, crews cross to the other side, taking `shift_time` (15 s) to get there.
+- **Her crews lay by our rules with a wider error**: 2 degrees in train and 1 in elevation, against our crews' 1 and 0.25. She always fires as she bears.
+- **She steers to fight**: inside her band she turns her nearer beam to us, edged up to 30 degrees toward or away to hold about 500 m, and still keeps out of irons.
+- **30 hull hits and a ship strikes**, ours included (M1 had 12, when only she was hit). A struck ship's guns fall silent and she loses way. There is no game-over screen yet: a banner says WE STRIKE OUR COLOURS.
+- **Chain** flies at 70% of round shot's speed and is aimed 20 m up, at her rigging (a box 36 × 18 × 42 m around her masts). Each hit in the rigging takes 4% of her sail power, down to a floor of 35%. Chain that hits the hull counts as a hull hit.
+- **Grape** is 9 balls at 80% speed, spread 1.2 degrees. Every 4 balls in her hull kill one gun crew, from the gun nearest the strike on that side and deck. Grape does not count toward striking.
+- **What the computer loads**: grape inside 160 m, chain from the weather deck inside 450 m, round shot beyond.
+- **Start changes the shot**: at a gun, that gun's; at the helm, what the crews load. A gun already loaded with other shot is drawn and reloaded (a full reload); a gun still loading takes the new shot at no cost.
+- **Damage shows** as shot holes along the hull in the deck view (up to 24 a ship), our hull, rigging and crews in the deck view's panel, our hull count in the gun view, and her shot striking our side and rigging in the gun view.
+
 ## Open questions
 
-- **The damage model.** Hit points (M1's), or hits that land somewhere: hull, waterline, rigging, guns, crew, each with its own effect. The `Hit` event already says where along and how high.
+- **The damage model** (M4). M3 counts hull hits, cuts sail power for rigging hits and kills crews with grape. Still open: where hits land (waterline, guns, masts), repairs, shot-away rigging and listing. The `Hit` and `Rigging` events already say where along and how high.
 - **A rangefinder or spotter.** Pillar 3 says range is read from the ladder and splashes. Does a crew role (a spotter aloft, a midshipman with a glass) give a number, a better look, or nothing?
 - **The wind model.** Steady (M1), gusts, shifts over a battle, or wind shadow from another ship's sails.
 - **Ship classes.** How many, what changes (guns, decks, speed, turning), and whether a crew chooses.

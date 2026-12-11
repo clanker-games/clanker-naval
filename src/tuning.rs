@@ -67,6 +67,22 @@ pub struct ShipTuning {
     pub roll_period: f32,
     /// Hull hits until she strikes.
     pub hits_to_strike: u32,
+    /// Her masts, yards and sails as a box a chain shot can cut: its length,
+    /// its width across her, and how high her mastheads stand above the sea.
+    /// It starts at her freeboard.
+    pub rig_length: f32,
+    pub rig_beam: f32,
+    pub rig_height: f32,
+    /// The share of her sail power each rigging hit takes, and the least she
+    /// keeps however cut up she is.
+    pub rig_cut: f32,
+    pub rig_floor: f32,
+    /// The gun crews of the crew's ship, one a gun when whole.
+    pub crews: u32,
+    /// Seconds a gun crew takes to cross to a gun on the other side.
+    pub shift_time: f32,
+    /// Grape balls into her that cost her one gun crew.
+    pub grape_per_crew: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -89,6 +105,14 @@ pub struct Gunnery {
     pub height_lower: f32,
     /// Seconds before a shell that has hit nothing is dropped.
     pub shell_life: f32,
+    /// Chain and grape leave the gun slower than round shot: their share of
+    /// `muzzle_speed`.
+    pub chain_speed: f32,
+    pub grape_speed: f32,
+    /// Grape: the balls a charge holds, and how wide they spread each way,
+    /// degrees.
+    pub grape_balls: u32,
+    pub grape_spread_deg: f32,
 }
 
 /// The gun view: looking out along a gun's beam.
@@ -117,25 +141,38 @@ pub struct DeckTuning {
     pub reach: f32,
 }
 
-/// The computer's captain.
+/// The computer's captain and her crew pool.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EnemyTuning {
-    /// The course she holds, compass degrees, while in her band.
-    pub course: f32,
-    /// She closes past `far` metres and opens inside `near`.
+    /// She closes past `far` metres and opens inside `near`; between them she
+    /// steers to bring the crew's ship abeam.
     pub near: f32,
     pub far: f32,
+    /// The range she fights at: she edges in beyond it and out inside it.
+    pub range: f32,
     /// Her sails: 0 furled, 1 battle, 2 full.
     pub sail: u8,
+    /// Her gun crews: a pool that works one side's guns and crosses to the
+    /// other when the fight does.
+    pub crews: u32,
+    /// Her crews' error, as `[crew]` has ours.
+    pub error_train_deg: f32,
+    pub error_elev_deg: f32,
+    /// Her shot by range: grape inside `grape_range` metres, chain from her
+    /// upper battery inside `chain_range`, round shot beyond.
+    pub grape_range: f32,
+    pub chain_range: f32,
 }
 
 /// The AI gun crews that work the guns no seat mans.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CrewTuning {
-    /// How high up the enemy's side a crew aims, metres above the sea.
+    /// How high up the enemy's side a crew aims, metres above the sea, and how
+    /// high into her rigging with chain shot.
     pub aim_height: f32,
+    pub chain_aim_height: f32,
     /// The widest error of a crew's lay, each way, degrees of train and of
     /// elevation: drawn afresh for every shot.
     pub error_train_deg: f32,

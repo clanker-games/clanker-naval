@@ -6,7 +6,7 @@ use engine::prelude::*;
 use crate::angle;
 use crate::crew::{Deck, HELM, Sailor, Station, gun_stand, muster_point};
 use crate::gun_crews::{self, Order};
-use crate::gunnery::{GUNS, Gun};
+use crate::gunnery::{Board, GUNS, Gun, Shot};
 use crate::sailing::{Ship, Side};
 use crate::{SEATS, World};
 
@@ -29,8 +29,15 @@ pub fn build(world: &mut World, name: &str) {
     };
     let own = &world.ships[0];
     let at = own.pos + Vec2::from_angle(own.heading + bearing) * dist;
-    let enemy = new_ship(world, Side::Theirs, at, angle::from_compass(course), world.tuning.enemy.sail, 157);
+    let mut enemy = new_ship(world, Side::Theirs, at, angle::from_compass(course), world.tuning.enemy.sail, 157);
+    // Her captain fires as she bears from the first.
+    enemy.order = Order::FireAsSheBears;
     world.ships.push(enemy);
+
+    // Each ship's gun crews at the guns of the side toward the other first.
+    let (ours, theirs) = (world.ships[0].pos, world.ships[1].pos);
+    gun_crews::station_crews(&mut world.ships[0], theirs);
+    gun_crews::station_crews(&mut world.ships[1], ours);
 
     // The crew: seat 0 on deck by the start; the others below until their
     // seats press a button.
@@ -67,11 +74,25 @@ fn new_ship(world: &mut World, side: Side, pos: Vec2, heading: f32, sail: u8, ro
         roll_phase,
         hits: 0,
         struck: false,
+        rigging: 0,
+        grape: 0,
+        crews: match side {
+            Side::Ours => world.tuning.ship.crews,
+            Side::Theirs => world.tuning.enemy.crews,
+        },
+        engaged: Board::Port,
+        scars: Vec::new(),
         guns: Vec::new(),
         order: Order::HoldFire,
+        shot: Shot::Round,
     };
     // Each gun's crew starts with an error of its own, as after a shot.
-    let (et, ee) = (angle::rad(world.tuning.crew.error_train_deg), angle::rad(world.tuning.crew.error_elev_deg));
+    let t = &world.tuning;
+    let (et, ee) = match side {
+        Side::Ours => (t.crew.error_train_deg, t.crew.error_elev_deg),
+        Side::Theirs => (t.enemy.error_train_deg, t.enemy.error_elev_deg),
+    };
+    let (et, ee) = (angle::rad(et), angle::rad(ee));
     for _ in 0..GUNS {
         let error_train = gun_crews::spread(&mut world.rng, et);
         let error_elev = gun_crews::spread(&mut world.rng, ee);

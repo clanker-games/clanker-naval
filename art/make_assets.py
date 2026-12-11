@@ -959,6 +959,27 @@ b..b..b.
 """]
 
 
+# A shot hole in the hull or the deck plan: a dark hole with pale splinters
+# sprung round it. Two frames, two shapes, so a row of them is not one stamp.
+SCAR_TOP = ["""
+..h..h.
+...g...
+.gekeg.
+h.kke.h
+.gekeg.
+...g...
+..h....
+""", """
+.h.....
+..g.g.h
+.gkke..
+..ekkg.
+.geeg..
+h...g..
+.....h.
+"""]
+
+
 def _h(*v):
     """A small deterministic hash in 0..1."""
     n = 2166136261
@@ -1475,6 +1496,8 @@ def main(out_dir):
               comment="Chain shot, tumbling in four frames.")
     kt.sprite("shot_grape", [parse(s) for s in SHOT_GRAPE], origin=(4, 4),
               comment="Grape: the bag as it leaves the gun, then the balls spread.")
+    kt.sprite("scar_top", [parse(s) for s in SCAR_TOP], origin=(3, 3),
+              comment="A shot hole from above, where a ball went into her side: two shapes.")
     for size in ("near", "mid", "far"):
         fr = splash(size)
         kt.sprite(f"splash_{size}", fr, origin=(fr[0].w // 2, fr[0].h - 1),

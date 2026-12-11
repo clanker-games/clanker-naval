@@ -10,10 +10,12 @@ use naval::angle;
 use naval::{Event, Tuning, World};
 
 /// The port waist gun manned, nothing moving or rolling, the enemy where the
-/// start put her or, with `clear`, far off out of the way.
+/// start put her, with no gun crews so she does not answer, or, with `clear`,
+/// far off out of the way.
 fn still(clear: bool) -> World {
     let mut world = world_with("port_gun", |t: &mut Tuning| {
         t.ship.roll_deg = 0.0;
+        t.enemy.crews = 0;
     });
     for ship in &mut world.ships {
         ship.sail = 0;

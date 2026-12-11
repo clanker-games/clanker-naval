@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::angle::{self, PI, TAU};
 use crate::gun_crews::Order;
-use crate::gunnery::Gun;
+use crate::gunnery::{Board, Gun, Scar, Shot};
 use crate::tuning::Tuning;
 
 /// Whose a ship is.
@@ -41,16 +41,33 @@ pub struct Ship {
     /// Hull hits taken, and whether she has struck.
     pub hits: u32,
     pub struck: bool,
+    /// Chain shot into her rigging: each takes a share of her sail power.
+    pub rigging: u32,
+    /// Grape balls taken since she last lost a gun crew.
+    pub grape: u32,
+    /// Her gun crews left, at guns or not.
+    pub crews: u32,
+    /// The side her crews fight: they cross to it.
+    pub engaged: Board,
+    /// Shot holes in her side, for the deck view.
+    pub scars: Vec<Scar>,
     /// Her twelve guns, by `gunnery::gun_index`.
     pub guns: Vec<Gun>,
-    /// The captain's order to her gun crews.
+    /// The captain's order to her gun crews, and the shot he has them load.
     pub order: Order,
+    pub shot: Shot,
 }
 
 impl Ship {
     /// Her velocity over the sea.
     pub fn velocity(&self) -> Vec2 {
         Vec2::from_angle(self.heading) * self.speed
+    }
+
+    /// The share of her sail power her rigging still gives.
+    pub fn sail_power(&self, tuning: &Tuning) -> f32 {
+        let t = &tuning.ship;
+        (1.0 - self.rigging as f32 * t.rig_cut).max(t.rig_floor).min(1.0)
     }
 
     /// Her heel, radians, + to starboard (her starboard side down).
@@ -92,7 +109,7 @@ pub fn target_speed(ship: &Ship, tuning: &Tuning) -> f32 {
     let t = &tuning.ship;
     let sail = t.sail_factor[usize::from(ship.sail.min(2))];
     let wind = (tuning.sea.wind_speed / tuning.sea.wind_ref.max(0.1)).clamp(0.0, 1.5);
-    t.top_speed * polar(off_wind(ship.heading, tuning), tuning) * sail * wind
+    t.top_speed * polar(off_wind(ship.heading, tuning), tuning) * sail * wind * ship.sail_power(tuning)
 }
 
 /// One step of sailing: speed eases toward what the wind gives, the rudder
@@ -112,8 +129,9 @@ pub fn sail(ship: &mut Ship, tuning: &Tuning) {
     }
 }
 
-/// The computer's captains: each holds her course, closes on the crew's ship
-/// when far, opens when near, and keeps out of irons.
+/// The computer's captains: each closes on the crew's ship when far, opens
+/// when near, and between brings her abeam on whichever side needs the least
+/// turn, so her guns bear; and keeps out of irons.
 pub fn ai_helms(ships: &mut [Ship], tuning: &Tuning) {
     let Some(ours) = ships.iter().find(|s| s.side == Side::Ours).map(|s| s.pos) else {
         return;
@@ -132,7 +150,15 @@ pub fn ai_helms(ships: &mut [Ship], tuning: &Tuning) {
         } else if dist < e.near {
             angle::wrap(to_us.angle() + PI)
         } else {
-            angle::from_compass(e.course)
+            // Abeam: her course square to the line between them, the nearer of
+            // the two, edged toward us when beyond her fighting range and away
+            // inside it.
+            let a = angle::wrap(to_us.angle() + PI / 2.0);
+            let b = angle::wrap(to_us.angle() - PI / 2.0);
+            let (abeam, sign) =
+                if angle::wrap(a - ship.heading).abs() <= angle::wrap(b - ship.heading).abs() { (a, 1.0) } else { (b, -1.0) };
+            let edge = ((dist - e.range) / e.range.max(1.0) * 2.0).clamp(-1.0, 1.0) * angle::rad(30.0);
+            angle::wrap(abeam - sign * edge)
         };
         // Never head into the wind closer than its edge.
         let from = wind_from(tuning);

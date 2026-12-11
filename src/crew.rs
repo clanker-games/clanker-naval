@@ -196,6 +196,11 @@ pub fn act(world: &mut World, seat: u32, input: &Input, prev: &Input, events: &m
                 ship.order = ship.order.toggled();
                 events.push(Event::Ordered { seat, order: ship.order });
             }
+            if pressed.start {
+                // And the shot they load next.
+                ship.shot = ship.shot.next();
+                events.push(Event::ChoseShot { seat, gun: None, shot: ship.shot });
+            }
             if pressed.b {
                 ship.rudder = 0.0;
                 leave(world, seat, events);
@@ -208,6 +213,12 @@ pub fn act(world: &mut World, seat: u32, input: &Input, prev: &Input, events: &m
             gun.train = (gun.train + input.axis_x() * angle::rad(g.train_rate) * DT).clamp(-arc, arc);
             let (lo, hi) = (angle::rad(g.elev_min_deg), angle::rad(g.elev_max_deg));
             gun.elevation = (gun.elevation - input.axis_y() * angle::rad(g.elev_rate) * DT).clamp(lo, hi);
+            if pressed.start {
+                // The next shot: a gun loaded with another is drawn and loaded afresh.
+                let shot = gun.next_shot.next();
+                gunnery::choose_shot(gun, shot, &tuning);
+                events.push(Event::ChoseShot { seat, gun: Some(i), shot });
+            }
             if pressed.a {
                 gunnery::fire(world, 0, i, events);
             }

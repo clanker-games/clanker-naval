@@ -26,7 +26,7 @@ pub mod tuning;
 
 pub use crew::{Deck, Sailor, Station};
 pub use gun_crews::Order;
-pub use gunnery::{Effect, EffectKind, Gun, Shell};
+pub use gunnery::{Effect, EffectKind, Gun, GunCrew, Shell, Shot};
 pub use sailing::Ship;
 pub use space::V3;
 pub use tuning::Tuning;
@@ -53,13 +53,24 @@ pub enum Event {
     ChangedDeck { seat: u32, deck: Deck },
     /// The seat at the helm gave the gun crews an order.
     Ordered { seat: u32, order: Order },
-    /// A gun fired a shell.
-    Fired { ship: u32, gun: u32, shell: u32 },
+    /// A gun captain named his gun's next shot, or the captain at the helm
+    /// named the gun crews'.
+    ChoseShot { seat: u32, gun: Option<u32>, shot: Shot },
+    /// A gun fired: its first shell, of several for grape.
+    Fired { ship: u32, gun: u32, shell: u32, shot: Shot },
     /// A shell fell in the sea, `range` metres from where it was fired.
     Splash { shell: u32, x: f32, y: f32, range: f32 },
     /// A shell struck a ship's hull, at a point in her own frame: `along` metres
-    /// aft (−) or forward (+) of her middle, `up` metres above the sea.
-    Hit { shell: u32, ship: u32, along: f32, up: f32 },
+    /// aft (−) or forward (+) of her middle, `up` metres above the sea. Round
+    /// and chain count to her striking; grape does not.
+    Hit { shell: u32, ship: u32, along: f32, up: f32, shot: Shot },
+    /// Chain shot cut a ship's rigging, at a point in her frame.
+    Rigging { shell: u32, ship: u32, along: f32, up: f32 },
+    /// Grape cost a ship one of her gun crews: the one at `gun`, or one not at
+    /// a gun.
+    CrewLost { ship: u32, gun: Option<u32> },
+    /// A gun crew of a ship reached a gun on her other side.
+    CrewShifted { ship: u32, gun: u32 },
     /// A ship took her last hit and struck her colours.
     Struck { ship: u32 },
 }
@@ -185,6 +196,13 @@ impl Game for World {
         let arc = angle::rad(g.arc_deg) + 1e-4;
         let (lo, hi) = (angle::rad(g.elev_min_deg) - 1e-4, angle::rad(g.elev_max_deg) + 1e-4);
         for ship in &self.ships {
+            let at_guns = gun_crews::crews_at_guns(ship);
+            if at_guns > ship.crews {
+                return Err(format!("ship {} has {at_guns} crews at her guns and only {} alive", ship.id, ship.crews));
+            }
+            if ship.scars.len() > gunnery::SCARS {
+                return Err(format!("ship {} keeps {} shot holes", ship.id, ship.scars.len()));
+            }
             if !(-angle::PI..=angle::PI).contains(&ship.heading) {
                 return Err(format!("ship {} has heading {} outside -pi..pi", ship.id, ship.heading));
             }

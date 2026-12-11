@@ -7,7 +7,8 @@ use engine::prelude::*;
 use crate::angle::{self, PI};
 use crate::crew::{self, Deck, PX_PER_M, Reach, Station};
 use crate::gun_crews::{self, Order};
-use crate::gunnery::{self, Board, EffectKind, GUNS};
+use crate::gunnery::{self, Board, EffectKind, GUNS, GunCrew};
+use crate::sailing::Ship;
 use crate::hud::{self, FOAM, RED, SAIL, SEA, YELLOW};
 use crate::sailing::{self, Side};
 use crate::space;
@@ -53,6 +54,12 @@ pub fn draw(world: &World, seat: u32, d: &mut DrawList) {
             EffectKind::Muzzle if age < 30 => {
                 d.sprite("smoke_mid", p).frame((age / 6).min(4) as u32).tag("smoke", e.id);
             }
+            EffectKind::Spatter => {
+                d.sprite("splash_far", p).frame((age / 4).min(5) as u32).tag("splash", e.id);
+            }
+            EffectKind::Grape | EffectKind::Rigging if age < 9 => {
+                d.sprite("burst_mid", p).frame((age / 3) as u32).tag("hit", e.id);
+            }
             _ => {}
         }
     }
@@ -65,6 +72,7 @@ pub fn draw(world: &World, seat: u32, d: &mut DrawList) {
         if on_screen(p, 120.0) {
             draw_wake(d, p, turn, ship.speed);
             d.sprite("ship_top_deck", p).rotate(turn).tag("enemy", ship.id);
+            draw_scars(d, ship, |local| to_screen(space::to_local(space::to_world(local, ship.pos, ship.heading), own.pos, own.heading)));
             if ship.sail > 0 {
                 d.sprite("ship_top_sails", p).rotate(turn).tag("enemy", ship.id);
             }
@@ -83,6 +91,7 @@ pub fn draw(world: &World, seat: u32, d: &mut DrawList) {
         Deck::Lower => ("ship_top_gundeck", 2),
     };
     d.sprite(deck_sprite, CENTER).tag("ship", own.id);
+    draw_scars(d, own, to_screen);
     for i in 0..GUNS {
         let m = gunnery::mount(i);
         if m.deck != deck {
@@ -93,10 +102,21 @@ pub fn draw(world: &World, seat: u32, d: &mut DrawList) {
         let gun = &own.guns[i as usize];
         let frame = if gun.reload > 0 { 1 } else { gun_frame };
         d.sprite("cannon_top", p).frame(frame).rotate(gunnery::bearing(i, gun)).tag("cannon", i);
-        // The AI crew at every gun no seat mans, facing out over her.
+        // The AI crew at every gun no seat mans, facing out over her; a crew
+        // crossing from the other side, on her centreline.
         if !gun_crews::manned_by_seat(world, i) {
             let facing = m.board.beam();
-            d.sprite("crew_top", to_screen(crew::gun_stand(i))).frame(0).rotate(facing).tag("gun_crew", i);
+            match gun.crew {
+                GunCrew::Manned => {
+                    d.sprite("crew_top", to_screen(crew::gun_stand(i))).frame(0).rotate(facing).tag("gun_crew", i);
+                }
+                GunCrew::Coming(_) => {
+                    let at = vec2(crew::gun_stand(i).x, 0.0);
+                    let stride = (tick / 8 % 4) as u32;
+                    d.sprite("crew_top", to_screen(at)).frame(stride).rotate(facing).tag("gun_crew", i);
+                }
+                GunCrew::None => {}
+            }
         }
     }
 
@@ -131,6 +151,16 @@ pub fn draw(world: &World, seat: u32, d: &mut DrawList) {
     }
 
     deck_hud(world, seat, d);
+}
+
+/// A ship's shot holes along her sides, each at a point of her frame that
+/// `place` puts on the screen.
+fn draw_scars(d: &mut DrawList, ship: &Ship, place: impl Fn(Vec2) -> Vec2) {
+    for (k, scar) in ship.scars.iter().enumerate() {
+        let half = crew::hull_half_width(scar.along) - 0.5;
+        let p = place(vec2(scar.along, scar.side * half));
+        d.sprite("scar_top", p).frame((k % 2) as u32).tag("scar", ship.id);
+    }
 }
 
 /// Whether a point is on the screen, give or take `margin` pixels.
@@ -181,7 +211,7 @@ fn deck_hud(world: &World, seat: u32, d: &mut DrawList) {
     } else {
         "RUNNING"
     };
-    hud::panel(d, Rect::new(6.0, 6.0, 228.0, 56.0));
+    hud::panel(d, Rect::new(6.0, 6.0, 252.0, 68.0));
     hud::text(d, vec2(12.0, 10.0), format!("COURSE {} {}  {knots:.1} KN", hud::bearing3(course), hud::point8(course)), FOAM);
     hud::text(d, vec2(12.0, 22.0), format!("{sails}, {point}"), FOAM);
     hud::text(
@@ -192,7 +222,15 @@ fn deck_hud(world: &World, seat: u32, d: &mut DrawList) {
     );
     let order = own.order;
     let order_color = if order == Order::FireAsSheBears { YELLOW } else { SAIL[1] };
-    hud::text(d, vec2(12.0, 46.0), format!("GUNS: {}", order.name()), order_color);
+    hud::text(d, vec2(12.0, 46.0), format!("GUNS: {}, {}", order.name(), own.shot.name()), order_color);
+    let damaged = own.hits > 0 || own.rigging > 0 || own.crews < t.ship.crews;
+    let color = if damaged { RED[2] } else { FOAM };
+    hud::text(
+        d,
+        vec2(12.0, 58.0),
+        format!("HULL {}/{}  RIG {:.0}%  CREWS {}", own.hits, t.ship.hits_to_strike, own.sail_power(t) * 100.0, own.crews),
+        color,
+    );
     let deck = match sailor.deck {
         Deck::Upper => "WEATHER DECK",
         Deck::Lower => "GUN DECK",
@@ -201,10 +239,12 @@ fn deck_hud(world: &World, seat: u32, d: &mut DrawList) {
     compass(world, d);
     roster(world, seat, d);
     if let Some(enemy) = world.ships.iter().find(|s| s.side == Side::Theirs) {
-        if enemy.struck {
+        if own.struck {
+            hud::big(d, SCREEN_W / 2.0, 60.0, "WE STRIKE OUR COLOURS", RED[2]);
+        } else if enemy.struck {
             hud::big(d, SCREEN_W / 2.0, 60.0, "SHE STRIKES HER COLOURS", YELLOW);
         } else if enemy.hits > 0 {
-            hud::text(d, vec2(250.0, 10.0), format!("HITS {}/{}", enemy.hits, t.ship.hits_to_strike), FOAM);
+            hud::text(d, vec2(272.0, 10.0), format!("HITS {}/{}", enemy.hits, t.ship.hits_to_strike), FOAM);
         }
     }
 
@@ -214,7 +254,8 @@ fn deck_hud(world: &World, seat: u32, d: &mut DrawList) {
         _ if !sailor.aboard => "PRESS ANY BUTTON TO COME ON DECK".to_string(),
         Some(Station::Helm) => {
             let next = own.order.toggled().name();
-            format!("ARROWS STEER AND SAIL   A {next}   B LEAVE")
+            let shot = own.shot.next().name();
+            format!("ARROWS STEER AND SAIL  A {next}  START {shot}  B LEAVE")
         }
         _ => match crew::in_reach(sailor.deck, sailor.pos, t.deck.reach, &taken) {
             Some(Reach::Helm) => "A TAKE THE HELM".to_string(),
