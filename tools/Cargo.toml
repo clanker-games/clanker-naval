@@ -25,7 +25,8 @@ test = false
 
 [dependencies]
 naval.workspace = true
-play.workspace = true
+# `direct` plays rollback matches from player to player over iroh (A128).
+play = { workspace = true, features = ["direct"] }
 
 # The tools that run on this machine only. `player` also builds for the browser,
 # where these are not needed.

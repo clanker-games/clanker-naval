@@ -82,6 +82,10 @@ pub struct Gun {
     pub reload: u32,
     /// The tick she last fired, for her flash and smoke.
     pub fired_at: Option<u64>,
+    /// How far off her AI crew will lay her for the next shot, radians of
+    /// train and of elevation: drawn afresh after each shot.
+    pub error_train: f32,
+    pub error_elev: f32,
 }
 
 /// A gun's bearing from the bow, radians.

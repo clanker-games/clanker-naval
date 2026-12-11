@@ -6,6 +6,7 @@ use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::angle::{self, PI, TAU};
+use crate::gun_crews::Order;
 use crate::gunnery::Gun;
 use crate::tuning::Tuning;
 
@@ -42,6 +43,8 @@ pub struct Ship {
     pub struck: bool,
     /// Her twelve guns, by `gunnery::gun_index`.
     pub guns: Vec<Gun>,
+    /// The captain's order to her gun crews.
+    pub order: Order,
 }
 
 impl Ship {

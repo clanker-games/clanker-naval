@@ -4,7 +4,8 @@
 use engine::prelude::*;
 
 use crate::angle;
-use crate::crew::{Deck, HELM, Sailor, Station, gun_stand};
+use crate::crew::{Deck, HELM, Sailor, Station, gun_stand, muster_point};
+use crate::gun_crews::{self, Order};
 use crate::gunnery::{GUNS, Gun};
 use crate::sailing::{Ship, Side};
 use crate::{SEATS, World};
@@ -31,7 +32,8 @@ pub fn build(world: &mut World, name: &str) {
     let enemy = new_ship(world, Side::Theirs, at, angle::from_compass(course), world.tuning.enemy.sail, 157);
     world.ships.push(enemy);
 
-    // The crew: seat 0 by the start, any more by the helm.
+    // The crew: seat 0 on deck by the start; the others below until their
+    // seats press a button.
     let (deck, station) = match name {
         "open_sea" => (Deck::Upper, None),
         "port_gun" | "target_forward" => (Deck::Upper, Some(Station::Gun(1))),
@@ -45,9 +47,9 @@ pub fn build(world: &mut World, name: &str) {
         let pos = match station {
             Some(Station::Gun(i)) => gun_stand(i),
             Some(Station::Helm) => HELM,
-            None => HELM + vec2(3.0 + seat as f32 * 1.5, 0.0),
+            None => muster_point(seat),
         };
-        world.crew.push(Sailor { seat, deck, pos, facing: 0.0, stride: 0, station });
+        world.crew.push(Sailor { seat, aboard: seat == 0, deck, pos, facing: 0.0, stride: 0, station });
     }
 }
 
@@ -65,8 +67,16 @@ fn new_ship(world: &mut World, side: Side, pos: Vec2, heading: f32, sail: u8, ro
         roll_phase,
         hits: 0,
         struck: false,
-        guns: (0..GUNS).map(|_| Gun::default()).collect(),
+        guns: Vec::new(),
+        order: Order::HoldFire,
     };
+    // Each gun's crew starts with an error of its own, as after a shot.
+    let (et, ee) = (angle::rad(world.tuning.crew.error_train_deg), angle::rad(world.tuning.crew.error_elev_deg));
+    for _ in 0..GUNS {
+        let error_train = gun_crews::spread(&mut world.rng, et);
+        let error_elev = gun_crews::spread(&mut world.rng, ee);
+        ship.guns.push(Gun { error_train, error_elev, ..Gun::default() });
+    }
     ship.speed = crate::sailing::target_speed(&ship, &world.tuning);
     ship
 }

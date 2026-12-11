@@ -33,6 +33,9 @@ pub enum Station {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Sailor {
     pub seat: u32,
+    /// Whether she is on deck. A seat no one plays has her below: she comes up
+    /// when her seat presses a button, and goes below when it is away.
+    pub aboard: bool,
     pub deck: Deck,
     pub pos: Vec2,
     /// Which way she faces, in her ship's frame.
@@ -71,6 +74,12 @@ pub const LADDER: Vec2 = vec2(7.1, 2.4);
 /// Where the helmsman stands, abaft the wheel.
 pub const HELM: Vec2 = vec2(-20.0, 0.0);
 
+/// Where seat `seat`'s sailor comes on deck: forward of the helm, a stride
+/// apart, so two never stand on one spot.
+pub fn muster_point(seat: u32) -> Vec2 {
+    HELM + vec2(3.0 + seat as f32 * 1.5, 0.0)
+}
+
 /// Where a gun's crew stands to work her.
 pub fn gun_stand(i: u32) -> Vec2 {
     let m = gunnery::mount(i);
@@ -85,8 +94,9 @@ pub enum Reach {
     Gun(u32),
 }
 
-/// The nearest thing within reach of a sailor on `deck` at `pos`.
-pub fn in_reach(deck: Deck, pos: Vec2, reach: f32) -> Option<Reach> {
+/// The nearest thing within reach of a sailor on `deck` at `pos`, leaving out
+/// the stations in `taken`, which other seats work.
+pub fn in_reach(deck: Deck, pos: Vec2, reach: f32, taken: &[Station]) -> Option<Reach> {
     let mut best: Option<(f32, Reach)> = None;
     let mut consider = |at: Vec2, what: Reach| {
         let d = pos.distance(at);
@@ -95,31 +105,63 @@ pub fn in_reach(deck: Deck, pos: Vec2, reach: f32) -> Option<Reach> {
         }
     };
     consider(LADDER, Reach::Ladder);
-    if deck == Deck::Upper {
+    if deck == Deck::Upper && !taken.contains(&Station::Helm) {
         consider(HELM, Reach::Helm);
     }
     for i in 0..GUNS {
-        if gunnery::mount(i).deck == deck {
+        if gunnery::mount(i).deck == deck && !taken.contains(&Station::Gun(i)) {
             consider(gun_stand(i), Reach::Gun(i));
         }
     }
     best.map(|(_, what)| what)
 }
 
-/// One step of a seat: walk, or work the station.
+/// The stations seats other than `seat` work now.
+pub fn taken_by_others(world: &World, seat: u32) -> Vec<Station> {
+    world.crew.iter().filter(|s| s.seat != seat && s.aboard).filter_map(|s| s.station).collect()
+}
+
+/// Whether an input holds any button: a seat's first press brings her on deck.
+fn holds_any(input: &Input) -> bool {
+    input.left || input.right || input.up || input.down || input.a || input.b || input.start
+}
+
+/// One step of a seat: come on deck, go below, walk, or work the station.
 pub fn act(world: &mut World, seat: u32, input: &Input, prev: &Input, events: &mut Vec<Event>) {
+    let s = seat as usize;
+    if !world.crew[s].aboard {
+        if !input.away && holds_any(input) {
+            let sailor = &mut world.crew[s];
+            sailor.aboard = true;
+            sailor.deck = Deck::Upper;
+            sailor.pos = muster_point(seat);
+            sailor.facing = 0.0;
+            sailor.stride = 0;
+            events.push(Event::Mustered { seat });
+        }
+        return;
+    }
     let pressed = input.newly_pressed(prev);
     let tuning = world.tuning.clone();
-    let s = seat as usize;
+    if input.away {
+        // Her player is gone: she leaves her station and goes below.
+        if world.crew[s].station.is_some() {
+            if world.crew[s].station == Some(Station::Helm) {
+                world.ships[0].rudder = 0.0;
+            }
+            leave(world, seat, events);
+        }
+        world.crew[s].aboard = false;
+        events.push(Event::WentBelow { seat });
+        return;
+    }
     match world.crew[s].station {
         None => {
-            if input.away {
-                return;
-            }
             walk(&mut world.crew[s], input, tuning.deck.walk_speed);
             if pressed.a {
+                let taken = taken_by_others(world, seat);
                 let sailor = &world.crew[s];
-                match in_reach(sailor.deck, sailor.pos, tuning.deck.reach) {
+                match in_reach(sailor.deck, sailor.pos, tuning.deck.reach, &taken) {
                     Some(Reach::Ladder) => {
                         let sailor = &mut world.crew[s];
                         sailor.deck = match sailor.deck {
@@ -142,14 +184,19 @@ pub fn act(world: &mut World, seat: u32, input: &Input, prev: &Input, events: &m
         }
         Some(Station::Helm) => {
             let ship = &mut world.ships[0];
-            ship.rudder = if input.away { 0.0 } else { input.axis_x() };
+            ship.rudder = input.axis_x();
             if pressed.up && ship.sail < 2 {
                 ship.sail += 1;
             }
             if pressed.down && ship.sail > 0 {
                 ship.sail -= 1;
             }
-            if pressed.b || input.away {
+            if pressed.a {
+                // The captain's order to the gun crews: hold, or fire as she bears.
+                ship.order = ship.order.toggled();
+                events.push(Event::Ordered { seat, order: ship.order });
+            }
+            if pressed.b {
                 ship.rudder = 0.0;
                 leave(world, seat, events);
             }
@@ -157,16 +204,14 @@ pub fn act(world: &mut World, seat: u32, input: &Input, prev: &Input, events: &m
         Some(Station::Gun(i)) => {
             let g = &tuning.gunnery;
             let gun = &mut world.ships[0].guns[i as usize];
-            if !input.away {
-                let arc = angle::rad(g.arc_deg);
-                gun.train = (gun.train + input.axis_x() * angle::rad(g.train_rate) * DT).clamp(-arc, arc);
-                let (lo, hi) = (angle::rad(g.elev_min_deg), angle::rad(g.elev_max_deg));
-                gun.elevation = (gun.elevation - input.axis_y() * angle::rad(g.elev_rate) * DT).clamp(lo, hi);
-            }
+            let arc = angle::rad(g.arc_deg);
+            gun.train = (gun.train + input.axis_x() * angle::rad(g.train_rate) * DT).clamp(-arc, arc);
+            let (lo, hi) = (angle::rad(g.elev_min_deg), angle::rad(g.elev_max_deg));
+            gun.elevation = (gun.elevation - input.axis_y() * angle::rad(g.elev_rate) * DT).clamp(lo, hi);
             if pressed.a {
                 gunnery::fire(world, 0, i, events);
             }
-            if pressed.b || input.away {
+            if pressed.b {
                 leave(world, seat, events);
             }
         }

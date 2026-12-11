@@ -2,7 +2,7 @@
 //!
 //! `World` is the whole state. Its step runs each system in a fixed order, and
 //! its draw shows each seat the deck it stands on or the gun it mans. The battle
-//! is deterministic and cheap, because co-op will play it by rollback, which may
+//! is deterministic and cheap, because co-op plays it by rollback, which may
 //! step one frame up to twelve times.
 //!
 //! The world is in metres and seconds: +x east, +y south, z up from the sea. An
@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 pub mod angle;
 pub mod crew;
 pub mod deck_view;
+pub mod gun_crews;
 pub mod gun_view;
 pub mod gunnery;
 pub mod hud;
@@ -24,6 +25,7 @@ pub mod space;
 pub mod tuning;
 
 pub use crew::{Deck, Sailor, Station};
+pub use gun_crews::Order;
 pub use gunnery::{Effect, EffectKind, Gun, Shell};
 pub use sailing::Ship;
 pub use space::V3;
@@ -33,19 +35,24 @@ pub use tuning::Tuning;
 pub const SCREEN_W: f32 = 640.0;
 pub const SCREEN_H: f32 = 360.0;
 
-/// The seats of a match. One until co-op: the systems already keep everything a
-/// player does by seat.
-pub const SEATS: u32 = 1;
+/// The seats of a match: a crew of up to four friends. A seat no one plays
+/// holds no sailor; the guns no one mans are worked by AI gun crews.
+pub const SEATS: u32 = 4;
 
 /// Facts a step emits.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
+    /// A seat's sailor came on deck, or went below and left the crew.
+    Mustered { seat: u32 },
+    WentBelow { seat: u32 },
     /// A seat took a gun, the helm, or went up or down a ladder.
     MannedGun { seat: u32, gun: u32 },
     TookHelm { seat: u32 },
     LeftStation { seat: u32 },
     ChangedDeck { seat: u32, deck: Deck },
+    /// The seat at the helm gave the gun crews an order.
+    Ordered { seat: u32, order: Order },
     /// A gun fired a shell.
     Fired { ship: u32, gun: u32, shell: u32 },
     /// A shell fell in the sea, `range` metres from where it was fired.
@@ -67,7 +74,7 @@ pub struct World {
     pub ids: Ids,
     /// The ships, in the order they were made. `ships[0]` is the crew's own.
     pub ships: Vec<Ship>,
-    /// One sailor a seat, in seat order.
+    /// One sailor a seat, in seat order, aboard or not.
     pub crew: Vec<Sailor>,
     pub shells: Vec<Shell>,
     pub effects: Vec<Effect>,
@@ -97,6 +104,7 @@ impl Game for World {
     const TITLE: &'static str = "Clanker Naval";
     const CANVAS_SIZE: (u32, u32) = (640, 360);
     const PLAYERS: u32 = SEATS;
+    const NETCODE: Netcode = Netcode::Rollback;
 
     /// Every file in `assets/`, embedded. A test fails on a file there that this
     /// list leaves out.
@@ -141,6 +149,8 @@ impl Game for World {
             crew::act(self, seat as u32, &input, &prev, events);
             self.prev_inputs[seat] = input;
         }
+        // The AI gun crews work every gun no seat mans.
+        gun_crews::work(self, events);
         // The computer's helms, then every ship sails by the same rules.
         sailing::ai_helms(&mut self.ships, &self.tuning);
         for ship in &mut self.ships {
@@ -157,7 +167,9 @@ impl Game for World {
     }
 
     fn draw_seat(&self, seat: u32, d: &mut DrawList) {
-        let sailor = self.sailor(seat);
+        let Some(sailor) = self.crew.get(seat as usize) else {
+            return deck_view::draw(self, seat, d);
+        };
         match sailor.station {
             Some(Station::Gun(gun)) => gun_view::draw(self, seat, gun, d),
             _ => deck_view::draw(self, seat, d),
@@ -186,6 +198,17 @@ impl Game for World {
             }
         }
         for sailor in &self.crew {
+            if !sailor.aboard {
+                if sailor.station.is_some() {
+                    return Err(format!("seat {} is not aboard and still works {:?}", sailor.seat, sailor.station));
+                }
+                continue;
+            }
+            if let Some(station) = sailor.station
+                && self.crew.iter().any(|other| other.seat != sailor.seat && other.aboard && other.station == Some(station))
+            {
+                return Err(format!("seat {} and another seat both work {station:?}", sailor.seat));
+            }
             let half = crew::walk_half_width(sailor.pos.x);
             if sailor.pos.y.abs() > half + 1e-3 {
                 return Err(format!("seat {} stands at {:?}, off the deck (half width {half})", sailor.seat, sailor.pos));

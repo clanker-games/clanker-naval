@@ -14,6 +14,7 @@ pub struct Tuning {
     pub gunnery: Gunnery,
     pub view: View,
     pub deck: DeckTuning,
+    pub crew: CrewTuning,
     pub enemy: EnemyTuning,
 }
 
@@ -127,4 +128,18 @@ pub struct EnemyTuning {
     pub far: f32,
     /// Her sails: 0 furled, 1 battle, 2 full.
     pub sail: u8,
+}
+
+/// The AI gun crews that work the guns no seat mans.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CrewTuning {
+    /// How high up the enemy's side a crew aims, metres above the sea.
+    pub aim_height: f32,
+    /// The widest error of a crew's lay, each way, degrees of train and of
+    /// elevation: drawn afresh for every shot.
+    pub error_train_deg: f32,
+    pub error_elev_deg: f32,
+    /// How near her lay a gun must be before her crew fires, degrees.
+    pub lay_tolerance_deg: f32,
 }

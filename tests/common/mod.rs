@@ -88,3 +88,54 @@ pub fn frame(world: &World) -> DrawList {
     world.draw(&mut list);
     list
 }
+
+/// One step with an input for each seat, the seats past the list holding
+/// nothing, and the per-step checks.
+pub fn step_seats(world: &mut World, inputs: &[Input]) -> Vec<Event> {
+    let mut all = vec![Input::NONE; naval::SEATS as usize];
+    all[..inputs.len()].copy_from_slice(inputs);
+    let mut events = Vec::new();
+    world.step_players(&all, &mut events);
+    if let Err(problem) = world.check_invariants() {
+        panic!("step {}: {problem}", world.tick);
+    }
+    events
+}
+
+/// `n` steps of the same inputs, and every event.
+pub fn hold_seats(world: &mut World, inputs: &[Input], n: u32) -> Vec<Event> {
+    let mut all = Vec::new();
+    for _ in 0..n {
+        all.extend(step_seats(world, inputs));
+    }
+    all
+}
+
+/// Walks seat `seat`'s sailor to `to`, the other seats holding nothing.
+pub fn walk_seat_to(world: &mut World, seat: u32, to: Vec2) {
+    for _ in 0..2000 {
+        let at = world.sailor(seat).pos;
+        let gap = to - at;
+        if gap.length() < 0.3 {
+            return;
+        }
+        let input = Input {
+            right: gap.x > 0.15,
+            left: gap.x < -0.15,
+            down: gap.y > 0.15,
+            up: gap.y < -0.15,
+            ..Input::NONE
+        };
+        let mut inputs = vec![Input::NONE; seat as usize + 1];
+        inputs[seat as usize] = input;
+        step_seats(world, &inputs);
+    }
+    panic!("seat {seat}'s sailor stuck at {:?} on her way to {to:?}", world.sailor(seat).pos);
+}
+
+/// What seat `seat` sees this step.
+pub fn frame_of(world: &World, seat: u32) -> DrawList {
+    let mut list = DrawList::new();
+    world.draw_seat(seat, &mut list);
+    list
+}

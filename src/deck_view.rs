@@ -6,6 +6,7 @@ use engine::prelude::*;
 
 use crate::angle::{self, PI};
 use crate::crew::{self, Deck, PX_PER_M, Reach, Station};
+use crate::gun_crews::{self, Order};
 use crate::gunnery::{self, Board, EffectKind, GUNS};
 use crate::hud::{self, FOAM, RED, SAIL, SEA, YELLOW};
 use crate::sailing::{self, Side};
@@ -73,16 +74,18 @@ pub fn draw(world: &World, seat: u32, d: &mut DrawList) {
         d.debug().text(vec2(8.0, 120.0), format!("ENEMY {:.0} M", local.length()), FOAM);
     }
 
-    // Our ship, the deck the sailor is on, her guns trained as they lie.
+    // Our ship, the deck the sailor is on, her guns trained as they lie. A
+    // seat with no sailor aboard looks at the weather deck.
+    let deck = if sailor.aboard { sailor.deck } else { Deck::Upper };
     draw_wake(d, CENTER, 0.0, own.speed);
-    let (deck_sprite, gun_frame) = match sailor.deck {
+    let (deck_sprite, gun_frame) = match deck {
         Deck::Upper => ("ship_top_deck", 0),
         Deck::Lower => ("ship_top_gundeck", 2),
     };
     d.sprite(deck_sprite, CENTER).tag("ship", own.id);
     for i in 0..GUNS {
         let m = gunnery::mount(i);
-        if m.deck != sailor.deck {
+        if m.deck != deck {
             continue;
         }
         let x = gunnery::SLOT_X[m.slot as usize] * PX_PER_M;
@@ -90,13 +93,31 @@ pub fn draw(world: &World, seat: u32, d: &mut DrawList) {
         let gun = &own.guns[i as usize];
         let frame = if gun.reload > 0 { 1 } else { gun_frame };
         d.sprite("cannon_top", p).frame(frame).rotate(gunnery::bearing(i, gun)).tag("cannon", i);
+        // The AI crew at every gun no seat mans, facing out over her.
+        if !gun_crews::manned_by_seat(world, i) {
+            let facing = m.board.beam();
+            d.sprite("crew_top", to_screen(crew::gun_stand(i))).frame(0).rotate(facing).tag("gun_crew", i);
+        }
     }
 
-    // The sailor.
-    let at_helm = sailor.station == Some(Station::Helm);
-    let (pos, facing) = if at_helm { (crew::HELM, 0.0) } else { (sailor.pos, sailor.facing) };
-    let frame = if sailor.stride == 0 { 0 } else { sailor.stride / 8 % 4 };
-    d.sprite("crew_top", to_screen(pos)).frame(frame).rotate(facing).tag("sailor", seat);
+    // The crew of every seat on this deck: this seat's own sailor, and her mates
+    // with their seat's number over them.
+    for mate in world.crew.iter().filter(|m| m.aboard && m.deck == deck) {
+        let (pos, facing) = match mate.station {
+            Some(Station::Helm) => (crew::HELM, 0.0),
+            Some(Station::Gun(i)) => (crew::gun_stand(i), gunnery::mount(i).board.beam()),
+            None => (mate.pos, mate.facing),
+        };
+        let frame = if mate.stride == 0 { 0 } else { mate.stride / 8 % 4 };
+        let p = to_screen(pos);
+        if mate.seat == seat {
+            d.sprite("crew_top", p).frame(frame).rotate(facing).tag("sailor", seat);
+        } else {
+            d.sprite("crew_top", p).frame(frame).rotate(facing).tag("mate", mate.seat);
+            hud::text(d, p + vec2(-7.0, -16.0), format!("P{}", mate.seat + 1), SAIL[2]);
+        }
+    }
+    let at_helm = sailor.aboard && sailor.station == Some(Station::Helm);
     if at_helm && own.sail > 0 {
         d.sprite("ship_top_sails", CENTER).tag("ship", own.id);
     }
@@ -160,7 +181,7 @@ fn deck_hud(world: &World, seat: u32, d: &mut DrawList) {
     } else {
         "RUNNING"
     };
-    hud::panel(d, Rect::new(6.0, 6.0, 228.0, 44.0));
+    hud::panel(d, Rect::new(6.0, 6.0, 228.0, 56.0));
     hud::text(d, vec2(12.0, 10.0), format!("COURSE {} {}  {knots:.1} KN", hud::bearing3(course), hud::point8(course)), FOAM);
     hud::text(d, vec2(12.0, 22.0), format!("{sails}, {point}"), FOAM);
     hud::text(
@@ -169,12 +190,16 @@ fn deck_hud(world: &World, seat: u32, d: &mut DrawList) {
         format!("WIND FROM {} {:.0} KN", hud::point8(t.sea.wind_from), t.sea.wind_speed * 1.944),
         FOAM,
     );
+    let order = own.order;
+    let order_color = if order == Order::FireAsSheBears { YELLOW } else { SAIL[1] };
+    hud::text(d, vec2(12.0, 46.0), format!("GUNS: {}", order.name()), order_color);
     let deck = match sailor.deck {
         Deck::Upper => "WEATHER DECK",
         Deck::Lower => "GUN DECK",
     };
     hud::text(d, vec2(SCREEN_W - 8.0 - deck.len() as f32 * 8.0, SCREEN_H - 14.0), deck, SAIL[2]);
     compass(world, d);
+    roster(world, seat, d);
     if let Some(enemy) = world.ships.iter().find(|s| s.side == Side::Theirs) {
         if enemy.struck {
             hud::big(d, SCREEN_W / 2.0, 60.0, "SHE STRIKES HER COLOURS", YELLOW);
@@ -184,9 +209,14 @@ fn deck_hud(world: &World, seat: u32, d: &mut DrawList) {
     }
 
     // What the sailor can do here.
+    let taken = crew::taken_by_others(world, seat);
     let hint = match sailor.station {
-        Some(Station::Helm) => "LEFT RIGHT STEER   UP DOWN SAIL   B LEAVE HELM".to_string(),
-        _ => match crew::in_reach(sailor.deck, sailor.pos, t.deck.reach) {
+        _ if !sailor.aboard => "PRESS ANY BUTTON TO COME ON DECK".to_string(),
+        Some(Station::Helm) => {
+            let next = own.order.toggled().name();
+            format!("ARROWS STEER AND SAIL   A {next}   B LEAVE")
+        }
+        _ => match crew::in_reach(sailor.deck, sailor.pos, t.deck.reach, &taken) {
             Some(Reach::Helm) => "A TAKE THE HELM".to_string(),
             Some(Reach::Ladder) => match sailor.deck {
                 Deck::Upper => "A DOWN TO THE GUN DECK".to_string(),
@@ -201,6 +231,32 @@ fn deck_hud(world: &World, seat: u32, d: &mut DrawList) {
         },
     };
     hud::text(d, vec2(8.0, SCREEN_H - 14.0), hint, YELLOW);
+}
+
+/// Where each seat's sailor is, under the compass, so a crew can call to each
+/// other: the helm, a gun, a deck, or below.
+fn roster(world: &World, seat: u32, d: &mut DrawList) {
+    let aboard: Vec<_> = world.crew.iter().filter(|m| m.aboard).collect();
+    if aboard.len() < 2 && aboard.iter().all(|m| m.seat == seat) {
+        return;
+    }
+    let x = SCREEN_W - 150.0;
+    hud::panel(d, Rect::new(x - 6.0, 76.0, 150.0, 6.0 + 12.0 * aboard.len() as f32));
+    for (row, mate) in aboard.iter().enumerate() {
+        let place = match mate.station {
+            Some(Station::Helm) => "HELM".to_string(),
+            Some(Station::Gun(i)) => {
+                let m = gunnery::mount(i);
+                let deck = if m.deck == Deck::Upper { "UP" } else { "LOW" };
+                let side = if m.board == Board::Port { "PORT" } else { "STBD" };
+                format!("{deck} {side} {} GUN", ["AFT", "WST", "FWD"][m.slot as usize])
+            }
+            None if mate.deck == Deck::Upper => "WEATHER DECK".to_string(),
+            None => "GUN DECK".to_string(),
+        };
+        let color = if mate.seat == seat { YELLOW } else { FOAM };
+        hud::text(d, vec2(x, 80.0 + 12.0 * row as f32), format!("P{} {place}", mate.seat + 1), color);
+    }
 }
 
 /// North and the wind, as they lie from the ship, top right.

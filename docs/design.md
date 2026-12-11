@@ -104,7 +104,15 @@ Defaults taken in M1, each easy to retune, for the owner to keep or change:
 - **Hit points**: 12 hull hits and she strikes.
 - **The enemy keeps a distance band** (220 to 1,300 m) and does not fire.
 - **Round shot only.**
-- **One seat**, with every system already keeping state per seat.
+- **One seat**, with every system already keeping state per seat. (M2 made it four.)
+
+Defaults taken in M2, each easy to change:
+
+- **Four seats**, under the engine's cap of eight. A seat no one plays has no sailor; seat 0 starts on deck, the others come aboard at the helm's side on their first button press and go below when they leave.
+- **The captain is whoever has the helm.** At the helm `a` toggles the gun crews' order between HOLD FIRE and FIRE AS SHE BEARS; there is no separate captain seat.
+- **AI gun crews work only the guns no friend mans**, on both batteries. Each lays on the nearest enemy with the true lead and the roll taken out, plus a random error drawn fresh after each shot (1 degree in train, 0.25 in elevation, `[crew]` in `tuning.toml`), and fires when laid within 0.15 degrees, loaded and in range. They aim 2.5 m above the sea.
+- **Two friends never share a station**: a gun or the helm someone holds is out of reach for the others.
+- **No one may join a battle already running.** A seat whose player drops goes below and the AI takes her gun back.
 
 ## Open questions
 

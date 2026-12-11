@@ -52,6 +52,14 @@ ladder_scale = 1.0       # 1 picks the range ladder step at the ship's true size
 walk_speed = 4.5         # m/s
 reach = 1.6              # metres
 
+[crew]
+# The AI gun crews on every gun no player mans. They lay on the enemy and fire
+# as she bears when the captain at the helm orders it (a at the helm).
+aim_height = 2.5         # metres up her side they aim at
+error_train_deg = 1.0    # widest error each way, drawn afresh for every shot
+error_elev_deg = 0.25
+lay_tolerance_deg = 0.15 # how near the lay before they fire
+
 [enemy]
 course = 90.0            # compass degrees: east
 near = 220.0             # metres: she opens inside this

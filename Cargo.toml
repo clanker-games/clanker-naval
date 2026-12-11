@@ -10,8 +10,9 @@ publish = false
 engine.workspace = true
 serde.workspace = true
 
-# Not limited.
+# Not limited. `net` is for `tests/rollback.rs`, clients over a link in memory.
 [dev-dependencies]
+net.workspace = true
 
 [lints]
 workspace = true
@@ -29,6 +30,7 @@ engine = { path = "../clanker-engine/crates/engine" }
 sim = { path = "../clanker-engine/crates/sim" }
 play = { path = "../clanker-engine/crates/play" }
 ship = { path = "../clanker-engine/crates/ship" }
+net = { path = "../clanker-engine/crates/net" }
 naval = { path = "." }
 serde = { version = "=1.0.229", features = ["derive"] }
 

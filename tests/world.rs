@@ -25,7 +25,9 @@ fn every_start_builds_two_ships_and_a_sailor_and_keeps_the_rules() {
     for name in STARTS {
         let mut world = world(name);
         assert_eq!(world.ships.len(), 2, "{name}");
-        assert_eq!(world.crew.len(), 1, "{name}");
+        assert_eq!(world.crew.len(), naval::SEATS as usize, "{name}: a sailor a seat");
+        let aboard: Vec<u32> = world.crew.iter().filter(|s| s.aboard).map(|s| s.seat).collect();
+        assert_eq!(aboard, [0], "{name}: seat 0 alone on deck at frame 0");
         assert_eq!(world.check_invariants(), Ok(()), "{name}");
         hold(&mut world, Input::NONE, 120);
         let frame = render(&world, Overlay::Off);

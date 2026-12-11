@@ -407,5 +407,8 @@ fn gun_hud(world: &World, i: u32, d: &mut DrawList) {
             hud::text(d, vec2(SCREEN_W - 140.0, 26.0), format!("HITS {}/{}", enemy.hits, world.tuning.ship.hits_to_strike), FOAM);
         }
     }
+    let order = ship.order;
+    let color = if order == crate::Order::FireAsSheBears { YELLOW } else { SAIL[1] };
+    hud::text(d, vec2(SCREEN_W - 8.0 - (6 + order.name().len()) as f32 * 8.0, SCREEN_H - 14.0), format!("GUNS: {}", order.name()), color);
     hud::text(d, vec2(36.0, SCREEN_H - 14.0), "ARROWS AIM   A FIRE   B STAND DOWN", SAIL[2]);
 }
