@@ -1,0 +1,199 @@
+//! Clanker Naval: a crew sails a ship of the line and fights her guns.
+//!
+//! `World` is the whole state. Its step runs each system in a fixed order, and
+//! its draw shows each seat the deck it stands on or the gun it mans. The battle
+//! is deterministic and cheap, because co-op will play it by rollback, which may
+//! step one frame up to twelve times.
+//!
+//! The world is in metres and seconds: +x east, +y south, z up from the sea. An
+//! angle is in radians, clockwise on screen from east, as the engine has it; the
+//! tuning speaks compass degrees and degrees.
+
+use engine::prelude::*;
+use serde::{Deserialize, Serialize};
+
+pub mod angle;
+pub mod crew;
+pub mod deck_view;
+pub mod gun_view;
+pub mod gunnery;
+pub mod hud;
+pub mod sailing;
+pub mod scenarios;
+pub mod space;
+pub mod tuning;
+
+pub use crew::{Deck, Sailor, Station};
+pub use gunnery::{Effect, EffectKind, Gun, Shell};
+pub use sailing::Ship;
+pub use space::V3;
+pub use tuning::Tuning;
+
+/// The canvas, 640 by 360.
+pub const SCREEN_W: f32 = 640.0;
+pub const SCREEN_H: f32 = 360.0;
+
+/// The seats of a match. One until co-op: the systems already keep everything a
+/// player does by seat.
+pub const SEATS: u32 = 1;
+
+/// Facts a step emits.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Event {
+    /// A seat took a gun, the helm, or went up or down a ladder.
+    MannedGun { seat: u32, gun: u32 },
+    TookHelm { seat: u32 },
+    LeftStation { seat: u32 },
+    ChangedDeck { seat: u32, deck: Deck },
+    /// A gun fired a shell.
+    Fired { ship: u32, gun: u32, shell: u32 },
+    /// A shell fell in the sea, `range` metres from where it was fired.
+    Splash { shell: u32, x: f32, y: f32, range: f32 },
+    /// A shell struck a ship's hull, at a point in her own frame: `along` metres
+    /// aft (−) or forward (+) of her middle, `up` metres above the sea.
+    Hit { shell: u32, ship: u32, along: f32, up: f32 },
+    /// A ship took her last hit and struck her colours.
+    Struck { ship: u32 },
+}
+
+/// The whole state of the game.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct World {
+    pub rng: Rng,
+    pub tuning: Tuning,
+    /// Steps since frame 0.
+    pub tick: u64,
+    pub ids: Ids,
+    /// The ships, in the order they were made. `ships[0]` is the crew's own.
+    pub ships: Vec<Ship>,
+    /// One sailor a seat, in seat order.
+    pub crew: Vec<Sailor>,
+    pub shells: Vec<Shell>,
+    pub effects: Vec<Effect>,
+    /// Each seat's input of the last step, for `newly_pressed`.
+    pub prev_inputs: Vec<Input>,
+}
+
+impl World {
+    /// The crew's own ship.
+    pub fn own_ship(&self) -> &Ship {
+        &self.ships[0]
+    }
+
+    /// The ship with this id, if she is still in the state.
+    pub fn ship(&self, id: u32) -> Option<&Ship> {
+        self.ships.iter().find(|ship| ship.id == id)
+    }
+
+    /// The sailor of a seat.
+    pub fn sailor(&self, seat: u32) -> &Sailor {
+        &self.crew[seat as usize]
+    }
+}
+
+impl Game for World {
+    const NAME: &'static str = "naval";
+    const TITLE: &'static str = "Clanker Naval";
+    const CANVAS_SIZE: (u32, u32) = (640, 360);
+    const PLAYERS: u32 = SEATS;
+
+    /// Every file in `assets/`, embedded. A test fails on a file there that this
+    /// list leaves out.
+    const ASSETS: &'static [AssetFile<'static>] = &[
+        AssetFile { name: "palette.txt", bytes: include_bytes!("../assets/palette.txt") },
+        AssetFile { name: "ships.sprites", bytes: include_bytes!("../assets/ships.sprites") },
+        AssetFile { name: "decks.sprites", bytes: include_bytes!("../assets/decks.sprites") },
+        AssetFile { name: "kit.sprites", bytes: include_bytes!("../assets/kit.sprites") },
+    ];
+
+    type Tuning = Tuning;
+    type Event = Event;
+    type Frame = DrawList;
+
+    fn new(seed: u64, tuning: Tuning) -> Self {
+        let mut world = World {
+            rng: Rng::new(seed),
+            tuning,
+            tick: 0,
+            ids: Ids::default(),
+            ships: Vec::new(),
+            crew: Vec::new(),
+            shells: Vec::new(),
+            effects: Vec::new(),
+            prev_inputs: vec![Input::NONE; SEATS as usize],
+        };
+        let start = world.tuning.start.clone();
+        scenarios::build(&mut world, &start);
+        world
+    }
+
+    fn step(&mut self, input: &Input, events: &mut Vec<Event>) {
+        self.step_players(&[*input], events);
+    }
+
+    fn step_players(&mut self, inputs: &[Input], events: &mut Vec<Event>) {
+        self.tick += 1;
+        // Every seat acts, in seat order, on the ships as they stood.
+        for seat in 0..self.crew.len() {
+            let input = inputs.get(seat).copied().unwrap_or(Input::AWAY);
+            let prev = self.prev_inputs[seat];
+            crew::act(self, seat as u32, &input, &prev, events);
+            self.prev_inputs[seat] = input;
+        }
+        // The computer's helms, then every ship sails by the same rules.
+        sailing::ai_helms(&mut self.ships, &self.tuning);
+        for ship in &mut self.ships {
+            sailing::sail(ship, &self.tuning);
+            gunnery::reload(ship, &self.tuning);
+        }
+        gunnery::fly_shells(self, events);
+        let tick = self.tick;
+        self.effects.retain(|effect| !effect.finished(tick));
+    }
+
+    fn draw(&self, d: &mut DrawList) {
+        self.draw_seat(0, d);
+    }
+
+    fn draw_seat(&self, seat: u32, d: &mut DrawList) {
+        let sailor = self.sailor(seat);
+        match sailor.station {
+            Some(Station::Gun(gun)) => gun_view::draw(self, seat, gun, d),
+            _ => deck_view::draw(self, seat, d),
+        }
+    }
+
+    fn set_tuning(&mut self, tuning: Tuning) {
+        self.tuning = tuning;
+    }
+
+    fn check_invariants(&self) -> Result<(), String> {
+        let g = &self.tuning.gunnery;
+        let arc = angle::rad(g.arc_deg) + 1e-4;
+        let (lo, hi) = (angle::rad(g.elev_min_deg) - 1e-4, angle::rad(g.elev_max_deg) + 1e-4);
+        for ship in &self.ships {
+            if !(-angle::PI..=angle::PI).contains(&ship.heading) {
+                return Err(format!("ship {} has heading {} outside -pi..pi", ship.id, ship.heading));
+            }
+            for (i, gun) in ship.guns.iter().enumerate() {
+                if gun.train.abs() > arc {
+                    return Err(format!("ship {} gun {i} is trained {} past its arc", ship.id, gun.train));
+                }
+                if gun.elevation < lo || gun.elevation > hi {
+                    return Err(format!("ship {} gun {i} is at elevation {} outside its limits", ship.id, gun.elevation));
+                }
+            }
+        }
+        for sailor in &self.crew {
+            let half = crew::walk_half_width(sailor.pos.x);
+            if sailor.pos.y.abs() > half + 1e-3 {
+                return Err(format!("seat {} stands at {:?}, off the deck (half width {half})", sailor.seat, sailor.pos));
+            }
+        }
+        if let Some(effect) = self.effects.iter().find(|e| e.finished(self.tick)) {
+            return Err(format!("effect {} is finished but still in the state", effect.id));
+        }
+        Ok(())
+    }
+}

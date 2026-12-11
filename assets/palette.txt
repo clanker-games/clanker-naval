@@ -1,0 +1,71 @@
+# Clanker Naval: 32 of the engine's 32 colors. Each material is a ramp, dark to
+# light, its darks pushed toward blue and its lights toward yellow, so the engine's
+# shading and the lights layer stay in hue.
+#
+# The same keys serve both views. The top-down sea chart lives in the upper half of
+# the sea ramp with wood and canvas on it; the gun view lives in the lower half of
+# the sea ramp, the smoke ramp and the fire ramp, darkened further by the lights
+# layer at dusk and night. Fire and brass share their light end, so lanterns,
+# muzzle flashes and gilding read as one warm family against the cold sea.
+
+# Outlines, eyes, the darkest port; foam, glints, the hot core of a flash.
+k ink          #0d0e18
+w foam         #f4efdf
+
+# The sea, from night water at depth to the pale shallows of the chart.
+1 sea_1        #08142a
+2 sea_2        #0e2440
+3 sea_3        #15395a
+4 sea_4        #1d5274
+5 sea_5        #2a6e8c
+6 sea_6        #4f97a6
+7 sea_7        #9ccbc2
+
+# Smoke and iron: guns, shot, rigging, gunsmoke; the player's black hull.
+a smoke_dark   #24232e
+b smoke        #43424f
+c smoke_mid    #6c6a76
+d smoke_light  #a39f9f
+
+# Oak and pine: hulls, decks, masts, spars.
+e wood_dark    #2b1a1b
+f wood         #4d2e24
+g wood_mid     #774a2f
+h wood_light   #a7743f
+
+# Sailcloth and hemp.
+i sail_dark    #8f8676
+j sail         #c8bea5
+l sail_light   #e9e1c8
+
+# The enemy's colors, and blood and embers.
+m red_dark     #4c1726
+n red          #962c30
+o red_light    #cd4a37
+
+# Fire, lanterns and the flash, from ember to white.
+p orange       #ec8a2e
+q yellow       #ffd662
+
+# Brass and the player's ochre bands.
+r ochre_dark   #6b461f
+s ochre        #b5822f
+
+# Skin.
+t skin_dark    #87503f
+u skin         #c78a63
+v skin_light   #ecb990
+
+# The player's coats and colors.
+x navy_dark    #1b2546
+y navy         #33497c
+
+ramp sea 1 2 3 4 5 6 7
+ramp smoke a b c d
+ramp wood e f g h
+ramp sail i j l w
+ramp red m n o
+ramp fire o p q w
+ramp brass r s q
+ramp skin t u v
+ramp navy x y

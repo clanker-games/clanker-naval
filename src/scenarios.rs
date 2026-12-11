@@ -1,0 +1,72 @@
+//! Where a match starts, by the tuning's `start`. Each one is the same sea and
+//! the same two ships, with the crew put somewhere to look at one thing.
+
+use engine::prelude::*;
+
+use crate::angle;
+use crate::crew::{Deck, HELM, Sailor, Station, gun_stand};
+use crate::gunnery::{GUNS, Gun};
+use crate::sailing::{Ship, Side};
+use crate::{SEATS, World};
+
+/// The starts there are, for `start` in the tuning.
+pub const STARTS: &[&str] = &["open_sea", "port_gun", "starboard_gun", "lower_gun", "target_forward", "helm"];
+
+/// Builds the start named `name` into a fresh world.
+pub fn build(world: &mut World, name: &str) {
+    // Our ship at the origin, bound east on a beam reach with the wind from the
+    // north (as the tuning has it), under battle sails.
+    let own = new_ship(world, Side::Ours, Vec2::ZERO, angle::from_compass(90.0), 1, 0);
+    world.ships.push(own);
+
+    // Where she is, off our ship, by the start: relative bearing from our bow
+    // (radians, + to starboard) and distance in metres.
+    let (bearing, dist, course) = match name {
+        "starboard_gun" => (angle::FRAC_PI_2, 300.0, 90.0),
+        "target_forward" => (angle::rad(-40.0), 420.0, 90.0),
+        _ => (-angle::FRAC_PI_2, 300.0, 90.0),
+    };
+    let own = &world.ships[0];
+    let at = own.pos + Vec2::from_angle(own.heading + bearing) * dist;
+    let enemy = new_ship(world, Side::Theirs, at, angle::from_compass(course), world.tuning.enemy.sail, 157);
+    world.ships.push(enemy);
+
+    // The crew: seat 0 by the start, any more by the helm.
+    let (deck, station) = match name {
+        "open_sea" => (Deck::Upper, None),
+        "port_gun" | "target_forward" => (Deck::Upper, Some(Station::Gun(1))),
+        "starboard_gun" => (Deck::Upper, Some(Station::Gun(4))),
+        "lower_gun" => (Deck::Lower, Some(Station::Gun(7))),
+        "helm" => (Deck::Upper, Some(Station::Helm)),
+        other => panic!("no start called {other:?}; there are {STARTS:?}"),
+    };
+    for seat in 0..SEATS {
+        let (deck, station) = if seat == 0 { (deck, station) } else { (Deck::Upper, None) };
+        let pos = match station {
+            Some(Station::Gun(i)) => gun_stand(i),
+            Some(Station::Helm) => HELM,
+            None => HELM + vec2(3.0 + seat as f32 * 1.5, 0.0),
+        };
+        world.crew.push(Sailor { seat, deck, pos, facing: 0.0, stride: 0, station });
+    }
+}
+
+fn new_ship(world: &mut World, side: Side, pos: Vec2, heading: f32, sail: u8, roll_phase: u32) -> Ship {
+    let id = world.ids.next_id();
+    let mut ship = Ship {
+        id,
+        side,
+        pos,
+        heading,
+        speed: 0.0,
+        rudder: 0.0,
+        sail,
+        log: 0.0,
+        roll_phase,
+        hits: 0,
+        struck: false,
+        guns: (0..GUNS).map(|_| Gun::default()).collect(),
+    };
+    ship.speed = crate::sailing::target_speed(&ship, &world.tuning);
+    ship
+}

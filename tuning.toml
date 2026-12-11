@@ -1,0 +1,59 @@
+# Clanker Naval's tuning: every number a person tunes while watching. `cargo play`
+# applies an edit as it is saved; `cargo sim run --set gunnery.reload=4` changes
+# one for one run.
+
+# The scenario frame 0 is: open_sea, port_gun, starboard_gun, lower_gun,
+# target_forward (outside the arc), helm. See src/scenarios.rs.
+start = "open_sea"
+
+[sea]
+wind_from = 0.0          # compass degrees: a north wind
+wind_speed = 8.0         # m/s, a fresh breeze
+wind_ref = 8.0           # the wind at which a ship makes her top speed
+
+[ship]
+top_speed = 5.0          # m/s, about 10 knots
+accel_time = 15.0        # seconds
+turn_rate = 5.0          # degrees a second at full rudder and speed
+turn_at_rest = 0.3       # share of the turn left with no way on
+sail_factor = [0.0, 0.6, 1.0]   # furled, battle sails, full sail
+# angle off the wind (degrees) -> share of top speed; inside 45 she is in irons
+polar = [[0.0, 0.0], [45.0, 0.0], [60.0, 0.6], [90.0, 1.0], [120.0, 0.95], [150.0, 0.85], [180.0, 0.7]]
+hull_length = 46.0       # metres, the box a shell must enter to hit
+hull_beam = 13.0
+freeboard = 7.0          # how high her side stands above the sea
+roll_deg = 1.5           # each way
+roll_period = 7.0        # seconds
+hits_to_strike = 12
+
+[gunnery]
+muzzle_speed = 220.0     # m/s: about 500 m at 3 degrees, 1,700 at 10, no drag
+gravity = 9.81
+arc_deg = 30.0           # each way from the beam: the port arc is 8 to 10 o'clock
+elev_min_deg = -4.0
+elev_max_deg = 12.0
+train_rate = 6.0         # degrees a second, held
+elev_rate = 2.0
+reload = 8.0             # seconds
+height_upper = 5.5       # metres above the sea
+height_lower = 3.0
+shell_life = 20.0
+
+[view]
+width_deg = 150.0        # 6:30 to 11:30 on the port side
+vertical_scale = 1.0     # 1 is true perspective
+horizon_upper = 196.0    # the horizon's row on the canvas
+horizon_lower = 150.0
+eye_upper = 6.5          # metres above the sea
+eye_lower = 3.5
+ladder_scale = 1.0       # 1 picks the range ladder step at the ship's true size
+
+[deck]
+walk_speed = 4.5         # m/s
+reach = 1.6              # metres
+
+[enemy]
+course = 90.0            # compass degrees: east
+near = 220.0             # metres: she opens inside this
+far = 1300.0             # and closes past this
+sail = 1                 # battle sails
