@@ -101,6 +101,16 @@ pub fn lay_with(ship: &Ship, i: u32, target: &Ship, shot: Shot, aim_height: f32,
     Some(Lay { train, elevation, bears: train.abs() <= arc })
 }
 
+/// How high up her target's side a ship's crews aim `shot`, metres above the
+/// sea: chain into the rigging; round and grape at the side's `aim_height`.
+pub fn aim_height(side: Side, shot: Shot, tuning: &Tuning) -> f32 {
+    match (shot, side) {
+        (Shot::Chain, _) => tuning.crew.chain_aim_height,
+        (_, Side::Ours) => tuning.crew.aim_height,
+        (_, Side::Theirs) => tuning.enemy.aim_height,
+    }
+}
+
 /// The ship ship `k`'s crews lay on: the nearest of the other side that has
 /// not struck.
 pub fn target_of(world: &World, k: usize) -> Option<usize> {
@@ -277,7 +287,7 @@ fn work_ship(world: &mut World, k: usize, events: &mut Vec<Event>) {
         world.ships[k].guns[i as usize].next_shot = shot;
         let loaded = world.ships[k].guns[i as usize].shot;
         let t = &world.tuning;
-        let aim = if loaded == Shot::Chain { t.crew.chain_aim_height } else { t.crew.aim_height };
+        let aim = aim_height(world.ships[k].side, loaded, t);
         let lay = target.and_then(|j| lay_with(&world.ships[k], i, &world.ships[j], loaded, aim, t));
         let arc = angle::rad(t.gunnery.arc_deg);
         let (lo, hi) = (angle::rad(t.gunnery.elev_min_deg), angle::rad(t.gunnery.elev_max_deg));

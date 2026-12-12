@@ -4,7 +4,17 @@ The milestones are in `design.md`. This is where the work stands.
 
 ## Status, 2026-12-12
 
-**M4 (damage and repair) is built and tested headless, with rollback sync checked in memory for 2 and 4 peers. M1 to M4 have not been played in the window or over a real network yet.** The game starts at `start = "open_sea"`; the other starts are for tuning and the tests. `start = "damaged"` puts seat 0 by the pumps of a ship already holed, listing, a gun off her carriage and the mizzen down.
+**M4 (damage and repair) is built and tested headless, with rollback sync checked in memory for 2 and 4 peers. M1 to M4 have not been played in the window or over a real network yet.** The game starts at `start = "open_sea"`; the other starts are for tuning and the tests. `start = "damaged"` puts seat 0 by the pumps of a ship already holed, listing, a gun off her carriage and the mizzen down; `start = "her_masts"` puts seat 0 at the port waist gun looking at her with her foremast gone and a jury mizzen.
+
+### After M4: her masts in the gun view, and her aim
+
+- **Her lost masts in the gun view** (`gun_view.rs`): each step of the range ladder is now her hull (`enemy_rNN`, with the bowsprit and ensign) and a sprite for each mast (`enemy_rNN_fore`, `_main`, `_mizzen`, with its sails and the rigging that holds it), all at one origin, drawn fore, mizzen, main so the main's stays lie over the others. A mast she has lost is left out: in its place a stump with the mast trailing over the side and its canvas awash at her waterline (tag `fallen`), or her jury mast, a short spar with one small sail (tag `jury`), drawn as the deck view draws ours. Hull-down, the last step draws neither. `art/make_assets.py` draws each layer with `side_ship(L, livery, part)`; the hand-drawn far ships are split by column (`FAR_MAST_COLUMNS`). The layers put back together differ from the old single drawing by a quarter of a percent of the pixels, where one mast's rigging crosses another's sails.
+- **Her aim** (`gun_crews::aim_height`): her crews now have their own `[enemy] aim_height`, 0.6 m, at our waterline, where M4's 2.5 m (our crews' `[crew] aim_height`) rarely holed us; and her `error_elev_deg` is 0.6 degrees, down from 1, about 5 m up or down at 500 m. Her chain still goes at our rigging. Train error and everything in `[damage]` are as M4 left them.
+- Balance, headless at `start = "helm"` (`tests/battles.rs`; `cargo test --test battles -- --ignored --nocapture` prints them): over seeds 1 to 5, with our crews firing she sinks us once (seed 2, 41 s) and strikes by hits in the other four, 34 to 42 s; with our crews holding fire she sinks us twice (40 and 60 s) and we strike by hits in the other three, 115 to 162 s, with 6 to 10 leaks sprung and water to 46 to 90%. Over seeds 1 to 20 (release build): firing, she sinks us 3 times in 20; holding fire, 10 times in 20, battles averaging 103 s against M4's 116 s; leaks sprung in us double, 165 against 81. She still never sinks: our crews aim 2.5 m up and she strikes by hits first.
+- Checks, as tests: `view.rs`, her masts as they stand, a fallen main left out with its stump and wreck, then its jury mast; `start = "her_masts"`; every step has its hull and three masts in `ships.sprites`. `battles.rs`, her round shot aims below the waterline and ours above it; laid without error, most of her hits are at our waterline and hole us; in ten battles at least one ship founders, not all, and at least 40 leaks spring.
+- Sync (release build, `rollback.rs`): no desync for 2 peers, 4 peers, or 4 on the bad link; resimulated and waited frames as in M4.
+- Screenshot: `docs/shots/her_masts_gun_view.png` (`start = "her_masts"`, 300 m off: her foremast's stump and wreck, the jury mizzen).
+- Not tested: `cargo play` in a window, and two machines over iroh.
 
 ### M4
 
@@ -22,7 +32,7 @@ The milestones are in `design.md`. This is where the work stands.
 - Sync results (release build, `rollback.rs`): 2 peers, 2 to 6 frames of lag and 10% loss: no desync, about 0.6 to 0.7 frames resimulated a frame, deepest 7, never waited. 4 peers, same link: no desync, 1.6 to 1.7 a frame, deepest 8. 4 peers on a bad link (4 to 12 frames, 25% loss): no desync, 2.6 to 2.7 a frame, deepest 12, waited 10 to 18 frames in 900. Longest frame of rollback work 0.4 ms.
 - **Frame cost**: a sim step with grape from all 24 guns in the air, 16 leaks, both parties mending and four seats costs about 0.01 ms.
 - Screenshots: `docs/shots/m4_gun_deck_damage.png` (the gun deck at `start = "damaged"`: pumps, three leaks, water to port, the parties, the dismounted gun), `docs/shots/m4_weather_deck_mast_down.png` (the weather deck with the mizzen over the side).
-- Not tested: `cargo play` in a window, and two machines over iroh. A fallen mast is not drawn on her in the gun view.
+- Not tested: `cargo play` in a window, and two machines over iroh. A fallen mast was not drawn on her in the gun view (drawn since; see above).
 
 ### M3
 
@@ -74,7 +84,7 @@ The milestones are in `design.md`. This is where the work stands.
 ## Next
 
 - The owner plays M1 to M4 and judges: whether she is too hard or too easy (`[enemy] error_*`, `crews`, `range`; `[ship] hits_to_strike`); whether chain and grape feel worth loading; whether 15 s is right for crews to cross.
-- From M4, to judge: whether leaks come often enough (her crews aim high, so few shots hole us low); whether pumping and mending are worth leaving a gun for; how fast she should list and sink (`[damage]`).
+- From M4, to judge: whether leaks come often enough now that her crews aim at our waterline (`[enemy] aim_height`, `error_elev_deg`), and whether she should be sinkable too (our crews aim 2.5 m up, `[crew] aim_height`); whether pumping and mending are worth leaving a gun for; how fast she should list and sink (`[damage]`).
 - M5: ship classes, several enemies, a better wind.
 - From M1 and M2, also to judge: whether laying a gun by eye and reading the splash is satisfying at 200 to 600 m; whether the enemy reads well enough on the ladder (`ladder_scale`, `vertical_scale`); the deck view's orientation; how good the AI crews should be (`[crew]`).
 - A first co-op game over iroh on two machines, with `cargo play`.

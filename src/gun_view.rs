@@ -11,6 +11,7 @@ use engine::prelude::*;
 
 use crate::angle::{self, PI};
 use crate::crew::Deck;
+use crate::damage::{MASTS, Mast};
 use crate::gunnery::{self, Board, EffectKind};
 use crate::hud::{self, BRASS, FOAM, NAVY, RED, SAIL, SEA, SMOKE, WOOD, YELLOW};
 use crate::gunnery::Shot;
@@ -21,10 +22,34 @@ use crate::{SCREEN_H, SCREEN_W, World};
 
 /// The range ladder: the enemy's hull length in pixels at each step, near to far.
 pub const LADDER: [f32; 13] = [320.0, 240.0, 180.0, 136.0, 104.0, 80.0, 60.0, 44.0, 32.0, 22.0, 14.0, 8.0, 4.0];
+/// Her hull at each step, with the bowsprit and her ensign.
 pub const LADDER_SPRITES: [&str; 13] = [
     "enemy_r00", "enemy_r01", "enemy_r02", "enemy_r03", "enemy_r04", "enemy_r05", "enemy_r06",
     "enemy_r07", "enemy_r08", "enemy_r09", "enemy_r10", "enemy_r11", "enemy_r12",
 ];
+/// Each mast at each step, with its yards, sails and rigging, drawn on her hull
+/// at its origin while the mast stands: fore, main, mizzen, as `damage::MASTS`.
+pub const LADDER_MASTS: [[&str; MASTS]; 13] = [
+    ["enemy_r00_fore", "enemy_r00_main", "enemy_r00_mizzen"],
+    ["enemy_r01_fore", "enemy_r01_main", "enemy_r01_mizzen"],
+    ["enemy_r02_fore", "enemy_r02_main", "enemy_r02_mizzen"],
+    ["enemy_r03_fore", "enemy_r03_main", "enemy_r03_mizzen"],
+    ["enemy_r04_fore", "enemy_r04_main", "enemy_r04_mizzen"],
+    ["enemy_r05_fore", "enemy_r05_main", "enemy_r05_mizzen"],
+    ["enemy_r06_fore", "enemy_r06_main", "enemy_r06_mizzen"],
+    ["enemy_r07_fore", "enemy_r07_main", "enemy_r07_mizzen"],
+    ["enemy_r08_fore", "enemy_r08_main", "enemy_r08_mizzen"],
+    ["enemy_r09_fore", "enemy_r09_main", "enemy_r09_mizzen"],
+    ["enemy_r10_fore", "enemy_r10_main", "enemy_r10_mizzen"],
+    ["enemy_r11_fore", "enemy_r11_main", "enemy_r11_mizzen"],
+    ["enemy_r12_fore", "enemy_r12_main", "enemy_r12_mizzen"],
+];
+/// The order her masts are drawn in, so the main's stays lie over the others.
+const MAST_ORDER: [usize; MASTS] = [0, 2, 1];
+/// Where each mast steps on the drawings, in hull lengths forward of the
+/// origin (under the mainmast) and up from the waterline to her deck.
+const MAST_ALONG: [f32; MASTS] = [0.30, 0.02, -0.30];
+const MAST_DECK: [f32; MASTS] = [0.150, 0.150, 0.171];
 
 /// How a gun's view maps the world to the screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -260,8 +285,55 @@ fn draw_ship(world: &World, lens: &Lens, k: usize, dist: f32, d: &mut DrawList) 
     let y = lens.y_of(dist, 0.0);
     let view_dir = lens.heading + lens.center;
     let right = faces_right(ship.heading, view_dir);
-    let tag = if ship.side == Side::Theirs { "enemy" } else { "ship" };
-    d.sprite(LADDER_SPRITES[step], vec2(x, y)).flip_x(!right).tag(tag, ship.id);
+    let (tag, mast_tag) = if ship.side == Side::Theirs { ("enemy", "enemy_mast") } else { ("ship", "ship_mast") };
+    let at = vec2(x, y);
+    d.sprite(LADDER_SPRITES[step], at).flip_x(!right).tag(tag, ship.id);
+    // Her masts as they stand; one gone by the board leaves its stump and the
+    // wreck alongside, or the jury mast her people set up in its place.
+    for m in MAST_ORDER {
+        let mast = &ship.masts[m];
+        if !mast.down {
+            d.sprite(LADDER_MASTS[step][m], at).flip_x(!right).tag(mast_tag, m as u32);
+        } else if step + 1 < LADDER.len() {
+            // Hull-down, the last step shows nothing below her topsails.
+            draw_lost_mast(mast, m, at, LADDER[step], right, d);
+        }
+    }
+}
+
+/// A mast she has lost, at a hull `len` pixels long whose origin is at `at`:
+/// the stump, with the mast and a sail over the side; or a jury mast.
+fn draw_lost_mast(mast: &Mast, m: usize, at: Vec2, len: f32, right: bool, d: &mut DrawList) {
+    let fwd = if right { 1.0 } else { -1.0 };
+    let foot = vec2((at.x + fwd * MAST_ALONG[m] * len).round(), (at.y - MAST_DECK[m] * len).round());
+    let wide = (0.011 * len).round().max(1.0);
+    if mast.jury {
+        // A spare spar stepped where the mast stood, a third its height, with
+        // one small sail.
+        let top = (0.34 * len).round().max(2.0);
+        let sail = vec2((0.09 * len).round().max(2.0), (0.10 * len).round().max(2.0));
+        let corner = vec2(foot.x - (sail.x / 2.0).floor(), (foot.y - top * 0.8).round());
+        // Its edges in shadow so it reads against a pale sky, and its yard.
+        d.rect(Rect::new(corner.x, corner.y, sail.x, sail.y), SAIL[0]).tag("jury", m as u32);
+        if sail.x >= 4.0 && sail.y >= 4.0 {
+            d.rect(Rect::new(corner.x + 1.0, corner.y + 1.0, sail.x - 2.0, sail.y - 2.0), SAIL[1]).tag("jury", m as u32);
+            d.rect(Rect::new(corner.x - 1.0, corner.y - 1.0, sail.x + 2.0, 1.0), WOOD[1]).tag("jury", m as u32);
+        }
+        d.rect(Rect::new(foot.x, foot.y - top, wide, top), WOOD[1]).tag("jury", m as u32);
+        return;
+    }
+    // The stump above her rail.
+    let stump = (0.05 * len).round().max(1.0);
+    d.rect(Rect::new(foot.x, foot.y - stump, wide, stump), WOOD[1]).tag("fallen", m as u32);
+    // The mast over the side, trailing aft from its foot into the sea, and its
+    // canvas awash at her waterline.
+    if len >= 14.0 {
+        let over = vec2((foot.x - fwd * 0.16 * len).round(), at.y.round() + 1.0);
+        d.line(foot, over, WOOD[2]).tag("fallen", m as u32);
+        let sail = vec2((0.12 * len).round().max(2.0), (0.025 * len).round().max(1.0));
+        let left = if right { over.x - sail.x } else { over.x };
+        d.rect(Rect::new(left, at.y.round() - sail.y + 1.0, sail.x, sail.y), SAIL[0]).tag("fallen", m as u32);
+    }
 }
 
 /// A splash, a hit or another ship's muzzle, sized by how far off it is.

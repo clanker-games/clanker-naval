@@ -3,7 +3,8 @@
 # one for one run.
 
 # The scenario frame 0 is: open_sea, port_gun, starboard_gun, lower_gun,
-# target_forward (outside the arc), helm. See src/scenarios.rs.
+# target_forward (outside the arc), helm, damaged (our ship holed), her_masts (her
+# foremast gone and a jury mizzen). See src/scenarios.rs.
 start = "open_sea"
 
 [sea]
@@ -83,8 +84,9 @@ far = 1300.0             # and closes past this
 range = 500.0            # metres: between them she edges in or out to this, abeam
 sail = 1                 # battle sails
 crews = 6                # gun crews: one broadside of her twelve guns
+aim_height = 0.6         # metres up our side her crews aim round shot: at the waterline, to hole us
 error_train_deg = 2.0    # her crews lay worse than ours
-error_elev_deg = 1.0
+error_elev_deg = 0.6     # about 5 m up or down at 500 m
 grape_range = 160.0      # metres: grape inside this
 chain_range = 450.0      # chain from her upper battery inside this, at our rigging
 parties = 2              # her repair parties

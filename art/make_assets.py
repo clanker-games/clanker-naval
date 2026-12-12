@@ -161,13 +161,26 @@ LIVERY = {
 }
 
 
-def side_ship(L, livery_name):
+# The layers a ship broadside is drawn in, so the game can leave out a mast that
+# has gone by the board: her hull (with the bowsprit and the ensign) and each mast
+# with its yards, sails, tops and the rigging that holds it up. The jibs go with
+# the foremast, whose stay they are bent to.
+PARTS = ("hull", "fore", "main", "mizzen")
+MAST_PARTS = ("fore", "main", "mizzen")
+
+
+def side_ship(L, livery_name, part=None):
     """A two-decked, three-masted warship seen broadside, bow to the right.
 
     L is the hull's length at the waterline in pixels. The drawing decides its
     detail from L, so a far ship is a simpler drawing, not a shrunk one.
+    `part` draws one of PARTS alone, None the whole ship.
     Returns (grid, origin) with the origin on the waterline under the mainmast.
     """
+
+    def want(p):
+        return part is None or part == p
+
     lv = LIVERY[livery_name]
     left = max(2, round(0.07 * L))
     right = max(3, round(0.34 * L))
@@ -321,12 +334,17 @@ def side_ship(L, livery_name):
         g.ellipse(fx, fy, max(1.5, 0.012 * L), max(2, 0.02 * L), "s")
         g.set(fx - 0.3 * max(1.5, 0.012 * L), fy - 0.5 * max(2, 0.02 * L), "q")
 
+    # A mast alone: the hull drawn above only placed it, so clear it away.
+    if not want("hull"):
+        g.px = [["."] * W for _ in range(H)]
+
     # ---- masts, tops, yards and sails
     masts = [  # u, height above waterline (hull lengths), square sails?
         (80, 0.73, True),   # fore
         (52, 0.80, True),   # main
         (20, 0.60, False),  # mizzen: a spanker and a small topsail
     ]
+    names = dict(zip((80, 52, 20), MAST_PARTS))
     mw = max(1, round(0.011 * L))
 
     def mast_x(u):
@@ -381,6 +399,8 @@ def side_ship(L, livery_name):
 
     deck_y = {u: Y(sheer(u)) for u in (20, 52, 80)}
     for u, hgt, square in masts:
+        if not want(names[u]):
+            continue
         mx = mast_x(u)
         y0 = Y(hgt)
         y1 = deck_y[u]
@@ -438,11 +458,12 @@ def side_ship(L, livery_name):
     bx0, by0 = X(98), Y(sheer(100) - 0.005)
     bx1, by1 = X(132), Y(sheer(100) + 0.11)
     bw = max(1, round(0.009 * L))
-    for i in range(bw):
-        g.line(bx0, by0 - i, bx1, by1 - i, "f")
+    if want("hull"):
+        for i in range(bw):
+            g.line(bx0, by0 - i, bx1, by1 - i, "f")
     fore_x = mast_x(80)
     fore_top = Y(0.73)
-    if tiny:
+    if tiny and want("fore"):
         jibs = [(0.30, 0.65), (0.13, 0.85)] if small else [(0.2, 0.8)]
         for ft, fb in jibs:
             # luff along the stay from the foremast to the jibboom
@@ -458,6 +479,8 @@ def side_ship(L, livery_name):
     rig = "a" if mid else "b"
     if small:
         for u, hgt, square in masts:
+            if not want(names[u]):
+                continue
             mx = mast_x(u)
             y0 = Y(hgt) + 0.30 * (deck_y[u] - Y(hgt))
             yd = deck_y[u]
@@ -467,14 +490,18 @@ def side_ship(L, livery_name):
             if big:
                 g.line(mx, Y(hgt), X(u - chain * 1.4), yd, rig)
         # stays: fore to bowsprit, main to fore, mizzen to main
-        g.line(fore_x, fore_top + 2, bx1 - 1, by1, rig)
-        g.line(mast_x(52), Y(0.80) + 2, fore_x, deck_y[80] - 0.06 * L, rig)
-        g.line(mast_x(20), Y(0.60) + 2, mast_x(52), deck_y[52] - 0.08 * L, rig)
+        if want("fore"):
+            g.line(fore_x, fore_top + 2, bx1 - 1, by1, rig)
+        if want("main"):
+            g.line(mast_x(52), Y(0.80) + 2, fore_x, deck_y[80] - 0.06 * L, rig)
+        if want("mizzen"):
+            g.line(mast_x(20), Y(0.60) + 2, mast_x(52), deck_y[52] - 0.08 * L, rig)
         # the ensign staff's halyard and the main's backstay
-        g.line(mast_x(52), Y(0.80), X(-1), Y(sheer(0)), rig)
+        if want("main"):
+            g.line(mast_x(52), Y(0.80), X(-1), Y(sheer(0)), rig)
 
     # ---- colors: the ensign aft and a pennant at the main truck
-    if tiny:
+    if tiny and want("hull"):
         sx, sy = X(-1.5), Y(sheer(0))
         staff = max(2, round(0.06 * L))
         g.line(sx, sy, sx - round(0.01 * L), sy - staff, "f")
@@ -484,6 +511,7 @@ def side_ship(L, livery_name):
         if mid:
             g.rect(fx0, fy0 + fh // 2, fx0 + fw - 1, fy0 + fh // 2, lv["flag_mark"])
             g.rect(fx0 + fw // 2, fy0, fx0 + fw // 2, fy0 + fh - 1, lv["flag_mark"])
+    if tiny and want("main"):
         mx, my = mast_x(52), Y(0.80)
         plen = max(3, round(0.12 * L))
         for i in range(plen):
@@ -534,12 +562,28 @@ SSSSS.
 }
 
 
-def far_ship(L, livery_name):
+# Where each far ship's masts stand, by column: canvas at or left of the first
+# number is the mizzen's, up to the second the main's, the rest the foremast's
+# with its jibs.
+FAR_MAST_COLUMNS = {22: (8, 16), 14: (3, 8), 8: (1, 4), 4: (0, 2)}
+
+
+def far_part(L, x, ch):
+    """The part of a far ship one pixel of its drawing belongs to."""
+    if ch in "HB":
+        return "hull"
+    mizzen, main = FAR_MAST_COLUMNS[L]
+    return "mizzen" if x <= mizzen else "main" if x <= main else "fore"
+
+
+def far_ship(L, livery_name, part=None):
     lv = LIVERY[livery_name]
     g = parse(FAR_SHIPS[L])
     for y in range(g.h):
         for x in range(g.w):
             ch = g.px[y][x]
+            if ch != "." and part is not None and far_part(L, x, ch) != part:
+                ch = "."
             g.px[y][x] = {"H": lv["hull"], "B": lv["band"], "S": lv["sail"],
                           "D": lv["sail_dark"]}.get(ch, ch)
     # origin: under the mainmast at the waterline (the bottom row for hull-down)
@@ -1442,17 +1486,29 @@ def main(out_dir):
 # themselves; the last four are drawn by hand, and the farthest shows only its
 # topsails over the horizon. Draw the step for a ship's range rather than scaling.
 # Painted by hand: no engine shade or outline, which would thicken the rigging.
+#
+# Each step of the ladder is four sprites drawn at one origin: enemy_rNN, her
+# hull with the bowsprit and ensign, and enemy_rNN_fore, _mizzen and _main, each
+# mast with its sails and the rigging that holds it, drawn over the hull in that
+# order (the main's stays cross the other two), so the game leaves out a mast
+# she has lost.
 # Written by tools/make_assets.py.""")
     sizes_note = []
     for i, L in enumerate(LADDER):
-        if L in FAR_SHIPS:
-            g, o = far_ship(L, "enemy")
-        else:
-            g, o = side_ship(L, "enemy")
-            o = g.trim(o)
-        sizes_note.append((i, L, g.w, g.h))
-        sh.sprite(f"enemy_r{i:02d}", [g], origin=o,
-                  comment=f"Range step {i}: a hull {L} px long, {g.w}x{g.h}.")
+        for part in PARTS:
+            if L in FAR_SHIPS:
+                g, o = far_ship(L, "enemy", part)
+            else:
+                g, o = side_ship(L, "enemy", part)
+                if any(c != "." for row in g.px for c in row):
+                    o = g.trim(o)
+            name = f"enemy_r{i:02d}" + ("" if part == "hull" else f"_{part}")
+            if part == "hull":
+                sizes_note.append((i, L, g.w, g.h))
+                comment = f"Range step {i}: a hull {L} px long, {g.w}x{g.h}."
+            else:
+                comment = None
+            sh.sprite(name, [g], origin=o, comment=comment)
     g, o = side_ship(180, "player")
     o = g.trim(o)
     sh.sprite("player_side", [g], origin=o,

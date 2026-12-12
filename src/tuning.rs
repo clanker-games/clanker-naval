@@ -159,6 +159,10 @@ pub struct EnemyTuning {
     /// Her gun crews: a pool that works one side's guns and crosses to the
     /// other when the fight does.
     pub crews: u32,
+    /// How high up our side her crews aim round shot, metres above the sea:
+    /// low, between wind and water, where a hit springs a leak. Her chain goes
+    /// at our rigging as ours goes at hers (`[crew] chain_aim_height`).
+    pub aim_height: f32,
     /// Her crews' error, as `[crew]` has ours.
     pub error_train_deg: f32,
     pub error_elev_deg: f32,

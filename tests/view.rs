@@ -121,3 +121,66 @@ fn the_roll_lifts_the_port_guns_and_drops_the_starboard_ones_together() {
     assert!(s.horizon < lens(4).horizon);
     assert!(gunnery::roll_on(1, heel) > 0.0 && gunnery::roll_on(4, heel) < 0.0);
 }
+
+/// The masts the gun view draws on her, by their sprites' names, and the
+/// masts it draws fallen and jury-rigged, by their tags' ids.
+fn her_rig(world: &naval::World) -> (Vec<&'static str>, Vec<u32>, Vec<u32>) {
+    let list = frame(world);
+    let masts = sprites(&list, "enemy_mast").into_iter().map(|s| s.0).collect();
+    let ids = |kind| {
+        let mut v: Vec<u32> = list.tagged(kind).filter_map(|c| c.tag.map(|t| t.id)).collect();
+        v.dedup();
+        v
+    };
+    (masts, ids("fallen"), ids("jury"))
+}
+
+#[test]
+fn the_gun_view_draws_her_masts_as_they_stand_and_leaves_out_one_she_has_lost() {
+    // At the port gun, 300 m off: all three masts up.
+    let mut world = world("port_gun");
+    let (masts, fallen, jury) = her_rig(&world);
+    let hull = sprites(&frame(&world), "enemy")[0].0;
+    let name = |part: &str| format!("{hull}_{part}");
+    assert_eq!(masts, vec![name("fore"), name("mizzen"), name("main")]);
+    assert!(fallen.is_empty() && jury.is_empty());
+
+    // Her main goes by the board: no main on her, its stump and wreck instead.
+    world.ships[1].masts[1] = naval::damage::Mast { cuts: 0, down: true, jury: false, work: 0.0 };
+    let (masts, fallen, jury) = her_rig(&world);
+    assert_eq!(masts, vec![name("fore"), name("mizzen")]);
+    assert_eq!(fallen, vec![1]);
+    assert!(jury.is_empty());
+
+    // Her people rig a jury mast in its place.
+    world.ships[1].masts[1].jury = true;
+    let (masts, fallen, jury) = her_rig(&world);
+    assert_eq!(masts, vec![name("fore"), name("mizzen")]);
+    assert!(fallen.is_empty());
+    assert_eq!(jury, vec![1]);
+}
+
+#[test]
+fn the_her_masts_start_shows_her_foremast_gone_and_a_jury_mizzen() {
+    let world = world("her_masts");
+    assert!(world.ships[1].masts[0].down && !world.ships[1].masts[0].jury);
+    assert!(world.ships[1].masts[2].jury);
+    let (masts, fallen, jury) = her_rig(&world);
+    assert_eq!(masts.len(), 1);
+    assert!(masts[0].ends_with("_main"));
+    assert_eq!((fallen, jury), (vec![0], vec![2]));
+}
+
+#[test]
+fn every_step_of_the_ladder_has_her_hull_and_her_three_masts() {
+    // The ships sheet holds them all, the hull-down step too, each at one origin.
+    let sheet = include_str!("../assets/ships.sprites");
+    for step in 0..LADDER.len() {
+        let hull = naval::gun_view::LADDER_SPRITES[step];
+        let masts = naval::gun_view::LADDER_MASTS[step];
+        assert_eq!(masts, ["fore", "main", "mizzen"].map(|part| format!("{hull}_{part}")).each_ref().map(|s| s.as_str()));
+        for name in std::iter::once(hull).chain(masts) {
+            assert!(sheet.lines().any(|l| l == format!("sprite {name}")), "no sprite {name}");
+        }
+    }
+}

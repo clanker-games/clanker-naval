@@ -119,7 +119,7 @@ Defaults taken in M2, each easy to change:
 Defaults taken in M3, each easy to change in `tuning.toml`:
 
 - **Both ships have a pool of gun crews**, ours 12 (every gun) and hers 6 (one broadside). A crew works one gun; the pool stands at the side toward the target. When the target passes more than 105 degrees off that beam, crews cross to the other side, taking `shift_time` (15 s) to get there.
-- **Her crews lay by our rules with a wider error**: 2 degrees in train and 1 in elevation, against our crews' 1 and 0.25. She always fires as she bears.
+- **Her crews lay by our rules with a wider error**: 2 degrees in train and 0.6 in elevation (1 until after M4), against our crews' 1 and 0.25. She always fires as she bears. Since M4 her crews aim round shot at our waterline, 0.6 m up (`[enemy] aim_height`), to hole us; ours still aim 2.5 m up.
 - **She steers to fight**: inside her band she turns her nearer beam to us, edged up to 30 degrees toward or away to hold about 500 m, and still keeps out of irons.
 - **30 hull hits and a ship strikes**, ours included (M1 had 12, when only she was hit). A struck ship's guns fall silent and she loses way. There is no game-over screen yet: a banner says WE STRIKE OUR COLOURS.
 - **Chain** flies at 70% of round shot's speed and is aimed 20 m up, at her rigging (a box 36 × 18 × 42 m around her masts). Each hit in the rigging takes 4% of her sail power, down to a floor of 35%. Chain that hits the hull counts as a hull hit.

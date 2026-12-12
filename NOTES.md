@@ -29,3 +29,6 @@ v0.3, dated today, and commits nothing. -->
 - The deck view shows leaks, water below, the pumps, the repair parties at work, dismounted guns and fallen masts, with your water, leaks and list in the panel.
 
 ## Fixes
+
+- The enemy's lost masts show in the gun view: a stump with the mast over the side, or her jury mast.
+- The enemy aims at your waterline, so her shot springs leaks and can sink you.

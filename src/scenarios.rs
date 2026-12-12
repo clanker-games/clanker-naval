@@ -11,7 +11,7 @@ use crate::sailing::{Ship, Side};
 use crate::{SEATS, World};
 
 /// The starts there are, for `start` in the tuning.
-pub const STARTS: &[&str] = &["open_sea", "port_gun", "starboard_gun", "lower_gun", "target_forward", "helm", "damaged"];
+pub const STARTS: &[&str] = &["open_sea", "port_gun", "starboard_gun", "lower_gun", "target_forward", "helm", "damaged", "her_masts"];
 
 /// Builds the start named `name` into a fresh world.
 pub fn build(world: &mut World, name: &str) {
@@ -54,11 +54,19 @@ pub fn build(world: &mut World, name: &str) {
         own.rigging = 2 + world.tuning.damage.mast_cuts;
     }
 
+    // Her rigging after a fight, seen from the port waist gun: her foremast
+    // over the side and a jury mast where her mizzen stood.
+    if name == "her_masts" {
+        let enemy = &mut world.ships[1];
+        enemy.masts[0] = crate::damage::Mast { cuts: 0, down: true, jury: false, work: 0.0 };
+        enemy.masts[2] = crate::damage::Mast { cuts: 0, down: true, jury: true, work: 0.0 };
+    }
+
     // The crew: seat 0 on deck by the start; the others below until their
     // seats press a button.
     let (deck, station) = match name {
         "open_sea" => (Deck::Upper, None),
-        "port_gun" | "target_forward" => (Deck::Upper, Some(Station::Gun(1))),
+        "port_gun" | "target_forward" | "her_masts" => (Deck::Upper, Some(Station::Gun(1))),
         "starboard_gun" => (Deck::Upper, Some(Station::Gun(4))),
         "lower_gun" => (Deck::Lower, Some(Station::Gun(7))),
         "helm" => (Deck::Upper, Some(Station::Helm)),
