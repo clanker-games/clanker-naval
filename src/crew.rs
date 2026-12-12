@@ -6,7 +6,9 @@ use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::angle::{self, PI};
+use crate::damage::{self, Job, PUMP};
 use crate::gunnery::{self, Board, GUNS, SLOT_X};
+use crate::sailing::Ship;
 use crate::{Event, World};
 
 /// Deck pixels a metre in the top-down view.
@@ -27,6 +29,10 @@ pub enum Deck {
 pub enum Station {
     Helm,
     Gun(u32),
+    /// The chain pumps on the gun deck: any number of seats may man them.
+    Pump,
+    /// A job of repair: one seat a job.
+    Mend(Job),
 }
 
 /// A seat's sailor aboard the crew's ship.
@@ -92,11 +98,14 @@ pub enum Reach {
     Helm,
     Ladder,
     Gun(u32),
+    Pump,
+    Mend(Job),
 }
 
-/// The nearest thing within reach of a sailor on `deck` at `pos`, leaving out
-/// the stations in `taken`, which other seats work.
-pub fn in_reach(deck: Deck, pos: Vec2, reach: f32, taken: &[Station]) -> Option<Reach> {
+/// The nearest thing within reach of a sailor on `deck` of `ship` at `pos`,
+/// leaving out the stations in `taken`, which other seats work. A dismounted
+/// gun is a job, not a gun to man.
+pub fn in_reach(ship: &Ship, deck: Deck, pos: Vec2, reach: f32, taken: &[Station]) -> Option<Reach> {
     let mut best: Option<(f32, Reach)> = None;
     let mut consider = |at: Vec2, what: Reach| {
         let d = pos.distance(at);
@@ -109,8 +118,28 @@ pub fn in_reach(deck: Deck, pos: Vec2, reach: f32, taken: &[Station]) -> Option<
         consider(HELM, Reach::Helm);
     }
     for i in 0..GUNS {
-        if gunnery::mount(i).deck == deck && !taken.contains(&Station::Gun(i)) {
+        if gunnery::mount(i).deck != deck {
+            continue;
+        }
+        if ship.guns[i as usize].dismounted {
+            if !taken.contains(&Station::Mend(Job::Gun(i))) {
+                consider(gun_stand(i), Reach::Mend(Job::Gun(i)));
+            }
+        } else if !taken.contains(&Station::Gun(i)) {
             consider(gun_stand(i), Reach::Gun(i));
+        }
+    }
+    if deck == Deck::Lower {
+        consider(PUMP, Reach::Pump);
+    }
+    for job in damage::jobs(ship) {
+        if matches!(job, Job::Gun(_)) || taken.contains(&Station::Mend(job)) {
+            continue;
+        }
+        if let Some((at_deck, at)) = damage::place(ship, job)
+            && at_deck == deck
+        {
+            consider(at, Reach::Mend(job));
         }
     }
     best.map(|(_, what)| what)
@@ -161,7 +190,7 @@ pub fn act(world: &mut World, seat: u32, input: &Input, prev: &Input, events: &m
             if pressed.a {
                 let taken = taken_by_others(world, seat);
                 let sailor = &world.crew[s];
-                match in_reach(sailor.deck, sailor.pos, tuning.deck.reach, &taken) {
+                match in_reach(&world.ships[0], sailor.deck, sailor.pos, tuning.deck.reach, &taken) {
                     Some(Reach::Ladder) => {
                         let sailor = &mut world.crew[s];
                         sailor.deck = match sailor.deck {
@@ -177,6 +206,14 @@ pub fn act(world: &mut World, seat: u32, input: &Input, prev: &Input, events: &m
                     Some(Reach::Gun(i)) => {
                         world.crew[s].station = Some(Station::Gun(i));
                         events.push(Event::MannedGun { seat, gun: i });
+                    }
+                    Some(Reach::Pump) => {
+                        world.crew[s].station = Some(Station::Pump);
+                        events.push(Event::Pumping { seat });
+                    }
+                    Some(Reach::Mend(job)) => {
+                        world.crew[s].station = Some(Station::Mend(job));
+                        events.push(Event::Mending { seat, job });
                     }
                     None => {}
                 }
@@ -226,15 +263,24 @@ pub fn act(world: &mut World, seat: u32, input: &Input, prev: &Input, events: &m
                 leave(world, seat, events);
             }
         }
+        Some(Station::Pump | Station::Mend(_)) => {
+            // She works where she stands until the job is done or she leaves:
+            // `damage::step` counts her.
+            if pressed.b {
+                leave(world, seat, events);
+            }
+        }
     }
 }
 
-/// A sailor steps back from her station to where it is worked from.
-fn leave(world: &mut World, seat: u32, events: &mut Vec<Event>) {
+/// A sailor steps back from her station to where it is worked from. One at
+/// the pumps or a job stays where she stood.
+pub fn leave(world: &mut World, seat: u32, events: &mut Vec<Event>) {
     let sailor = &mut world.crew[seat as usize];
     sailor.pos = match sailor.station {
         Some(Station::Gun(i)) => gun_stand(i),
-        _ => HELM,
+        Some(Station::Helm) => HELM,
+        _ => sailor.pos,
     };
     sailor.station = None;
     events.push(Event::LeftStation { seat });

@@ -6,6 +6,7 @@ use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::angle::{self, PI, TAU};
+use crate::damage::{self, Leak, MASTS, Mast};
 use crate::gun_crews::Order;
 use crate::gunnery::{Board, Gun, Scar, Shot};
 use crate::tuning::Tuning;
@@ -41,7 +42,7 @@ pub struct Ship {
     /// Hull hits taken, and whether she has struck.
     pub hits: u32,
     pub struck: bool,
-    /// Chain shot into her rigging: each takes a share of her sail power.
+    /// Chain shot into her rigging, all told. What it cut is in `masts`.
     pub rigging: u32,
     /// Grape balls taken since she last lost a gun crew.
     pub grape: u32,
@@ -51,6 +52,14 @@ pub struct Ship {
     pub engaged: Board,
     /// Shot holes in her side, for the deck view.
     pub scars: Vec<Scar>,
+    /// Shot holes at her waterline letting the sea in, and the water in her
+    /// on each side, port then starboard, as a share of what founders her.
+    pub leaks: Vec<Leak>,
+    pub water: [f32; 2],
+    /// Her masts, fore, main, mizzen: their rigging cut, or gone.
+    pub masts: [Mast; MASTS],
+    /// Her repair parties.
+    pub parties: u32,
     /// Her twelve guns, by `gunnery::gun_index`.
     pub guns: Vec<Gun>,
     /// The captain's order to her gun crews, and the shot he has them load.
@@ -66,16 +75,16 @@ impl Ship {
 
     /// The share of her sail power her rigging still gives.
     pub fn sail_power(&self, tuning: &Tuning) -> f32 {
-        let t = &tuning.ship;
-        (1.0 - self.rigging as f32 * t.rig_cut).max(t.rig_floor).min(1.0)
+        damage::sail_power(self, tuning)
     }
 
-    /// Her heel, radians, + to starboard (her starboard side down).
+    /// Her heel, radians, + to starboard (her starboard side down): the roll
+    /// of the swell about her list.
     pub fn roll(&self, tick: u64, tuning: &Tuning) -> f32 {
         let period = (tuning.ship.roll_period * 60.0).round().max(1.0) as u64;
         let step = (tick + u64::from(self.roll_phase)) % period;
         let phase = step as f32 / period as f32 * TAU;
-        angle::rad(tuning.ship.roll_deg) * trig::sin(phase)
+        angle::rad(tuning.ship.roll_deg) * trig::sin(phase) + damage::list(self, tuning)
     }
 }
 
@@ -109,7 +118,12 @@ pub fn target_speed(ship: &Ship, tuning: &Tuning) -> f32 {
     let t = &tuning.ship;
     let sail = t.sail_factor[usize::from(ship.sail.min(2))];
     let wind = (tuning.sea.wind_speed / tuning.sea.wind_ref.max(0.1)).clamp(0.0, 1.5);
-    t.top_speed * polar(off_wind(ship.heading, tuning), tuning) * sail * wind * ship.sail_power(tuning)
+    t.top_speed
+        * polar(off_wind(ship.heading, tuning), tuning)
+        * sail
+        * wind
+        * ship.sail_power(tuning)
+        * damage::water_speed(ship, tuning)
 }
 
 /// One step of sailing: speed eases toward what the wind gives, the rudder

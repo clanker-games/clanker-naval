@@ -45,6 +45,7 @@ Sail into a position with the wind, man the guns, lay them by eye on a target in
 
 - M1: hit points. A hull hit counts; at `hits_to_strike` she strikes her colours. See the open questions.
 - M3: both ships take the same damage. Round and chain in the hull count toward `hits_to_strike` (30); chain in the rigging cuts sail power; grape costs gun crews. The full model (where hits land, repairs, shot-away rigging, listing) is M4.
+- M4: where a hit lands matters. Low in the hull it springs a leak; water slows her and lists her toward the leaks, and too much founders her. Beside a gun it may dismount her. Chain cuts the nearest mast's rigging until the mast goes by the board. Repair parties, and any friend who lends a hand, plug leaks, jury-rig masts, remount guns and splice rigging; friends can also man the pumps. Hull hits still count toward striking.
 
 ### The computer's ships
 
@@ -127,9 +128,20 @@ Defaults taken in M3, each easy to change in `tuning.toml`:
 - **Start changes the shot**: at a gun, that gun's; at the helm, what the crews load. A gun already loaded with other shot is drawn and reloaded (a full reload); a gun still loading takes the new shot at no cost.
 - **Damage shows** as shot holes along the hull in the deck view (up to 24 a ship), our hull, rigging and crews in the deck view's panel, our hull count in the gun view, and her shot striking our side and rigging in the gun view.
 
+Defaults taken in M4, each easy to change in `[damage]` of `tuning.toml`:
+
+- **Leaks below 1.2 m**: a round or chain hit in the hull at or below `waterline` springs a leak there, up to 8 a ship. Every hull hit still counts toward the 30 that strike her.
+- **Water is a share of what founders her**, kept per side. A leak lets in 0.8% a second (alone, about 2 minutes to founder), her pumps worked by idle hands take out 0.2% a second, and each friend at the pumps 0.4% more. At 100% she founders and strikes.
+- **Water slows her**, up to 60% of her speed lost as she founders.
+- **She lists toward the water**: 12 degrees with it all on one side. The list is part of her roll, so it moves where her shot falls (a list away from the target lifts her guns) and the AI crews lay for it. Past 4 degrees the gun deck's ports on the low side are shut.
+- **Three masts** with shares of her sail of 30%, 45% and 25% (fore, main, mizzen). Chain cuts the standing mast nearest where it strikes; each cut takes 10% of that mast's share, and 8 cuts bring it down. Her sail power never drops below 20%. A jury mast gives back half a fallen mast's share. (M3's 4% a hit down to 35% is gone.)
+- **Guns dismount** when a hull hit lands within 2 m fore or aft of a gun, at her height (1.5 m either way) and on her side, 40% of the time. Whoever mans her is thrown clear.
+- **Two repair parties a ship**, each at one job, worst first: leaks; a fallen mast's jury rig; dismounted guns, the engaged side first; then cut rigging. A leak takes 15 s of work, a gun 20 s, a cut 8 s, a jury mast 45 s. A party never doubles up with a friend's job; it takes the next.
+- **Friends lend a hand with `a`**: by the pumps on the gun deck, by a leak or a dismounted gun, or by a mast on the weather deck. One second of work a second; a finished job puts them back on their feet, and `b` leaves.
+- **A ship that founders strikes** with a banner of its own (WE ARE SINKING, SHE IS SINKING). There is still no game-over screen.
+
 ## Open questions
 
-- **The damage model** (M4). M3 counts hull hits, cuts sail power for rigging hits and kills crews with grape. Still open: where hits land (waterline, guns, masts), repairs, shot-away rigging and listing. The `Hit` and `Rigging` events already say where along and how high.
 - **A rangefinder or spotter.** Pillar 3 says range is read from the ladder and splashes. Does a crew role (a spotter aloft, a midshipman with a glass) give a number, a better look, or nothing?
 - **The wind model.** Steady (M1), gusts, shifts over a battle, or wind shadow from another ship's sails.
 - **Ship classes.** How many, what changes (guns, decks, speed, turning), and whether a crew chooses.

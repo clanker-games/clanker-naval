@@ -155,6 +155,10 @@ pub struct Gun {
     pub next_shot: Shot,
     /// Her crew from the ship's pool.
     pub crew: GunCrew,
+    /// Knocked off her carriage by a shot: she cannot fire till remounted,
+    /// and the seconds of work done on that.
+    pub dismounted: bool,
+    pub mend: f32,
 }
 
 /// A gun's bearing from the bow, radians.
@@ -214,7 +218,7 @@ pub fn fire(world: &mut World, ship_index: usize, i: u32, events: &mut Vec<Event
     let tick = world.tick;
     let ship = &world.ships[ship_index];
     let gun = &ship.guns[i as usize];
-    if gun.reload > 0 || ship.struck {
+    if gun.reload > 0 || ship.struck || !crate::damage::can_fire(ship, i, &world.tuning) {
         return None;
     }
     let shot = gun.shot;
@@ -409,11 +413,12 @@ pub struct Scar {
     pub side: f32,
 }
 
-/// A shell strikes ship `k` at `at`. Round and chain hole her hull, chain in
-/// her rigging cuts her sail power, and grape costs her a gun crew for every
-/// few balls it puts into her.
+/// A shell strikes ship `k` at `at`. Round and chain hole her hull, and may
+/// spring a leak or dismount a gun (`damage`); chain in her rigging cuts a
+/// mast's; grape costs her a gun crew for every few balls it puts into her.
 fn hit(world: &mut World, k: usize, shell: &Shell, part: Part, at: V3, tick: u64, events: &mut Vec<Event>) {
     let tuning = &world.tuning;
+    let mut holed = None;
     let strike = tuning.ship.hits_to_strike;
     let ship = &mut world.ships[k];
     let local = space::to_local(at.flat(), ship.pos, ship.heading);
@@ -422,12 +427,13 @@ fn hit(world: &mut World, k: usize, shell: &Shell, part: Part, at: V3, tick: u64
         (Part::Rigging, _) => {
             ship.rigging += 1;
             events.push(Event::Rigging { shell: shell.id, ship: ship_id, along: local.x, up: at.z });
+            crate::damage::rigging_hit(ship, local.x, tuning, events);
             EffectKind::Rigging
         }
         (Part::Hull, Shot::Grape) => {
             events.push(Event::Hit { shell: shell.id, ship: ship_id, along: local.x, up: at.z, shot: Shot::Grape });
             ship.grape += 1;
-            if ship.grape >= tuning.ship.grape_per_crew.max(1) {
+            if ship.grape >= tuning.ship.grape_per_crew.max(1) && ship.crews > 0 {
                 ship.grape = 0;
                 let gun = crate::gun_crews::lose_crew(ship, local, at.z, tuning);
                 events.push(Event::CrewLost { ship: ship_id, gun });
@@ -445,11 +451,15 @@ fn hit(world: &mut World, k: usize, shell: &Shell, part: Part, at: V3, tick: u64
                 ship.struck = true;
                 events.push(Event::Struck { ship: ship_id });
             }
+            holed = Some(local);
             EffectKind::Hit
         }
     };
     let id = world.ids.next_id();
     world.effects.push(Effect { id, kind, pos: at, ship: ship_id, start: tick });
+    if let Some(local) = holed {
+        crate::damage::hull_hit(world, k, local, at.z, events);
+    }
 }
 
 /// What a passing effect is.

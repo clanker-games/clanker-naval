@@ -28,11 +28,12 @@ hits_to_strike = 30      # hull hits by round or chain shot, for every ship
 rig_length = 36.0        # metres: the box of masts, yards and sails chain can cut
 rig_beam = 18.0          # across her, with the yards braced round
 rig_height = 42.0        # her mastheads above the sea
-rig_cut = 0.04           # sail power each rigging hit takes
-rig_floor = 0.35         # the least she keeps
+rig_cut = 0.1            # a mast's sail each cut in its rigging takes
+rig_floor = 0.2          # the least sail power she keeps, masts gone
 crews = 12               # gun crews of the crew's ship, one a gun
 shift_time = 15.0        # seconds for a crew to cross to the other side's guns
 grape_per_crew = 4       # grape balls into her that cost one gun crew
+parties = 2              # repair parties, each at one job: see [damage]
 
 [gunnery]
 muzzle_speed = 220.0     # m/s: about 500 m at 3 degrees, 1,700 at 10, no drag
@@ -86,3 +87,24 @@ error_train_deg = 2.0    # her crews lay worse than ours
 error_elev_deg = 1.0
 grape_range = 160.0      # metres: grape inside this
 chain_range = 450.0      # chain from her upper battery inside this, at our rigging
+parties = 2              # her repair parties
+
+[damage]
+# Where shot hurts a ship and how her people mend it, the same for every ship.
+# Water is a share of what founders her: at 1 she strikes, sinking.
+waterline = 1.2          # metres: a hull hit this low springs a leak
+leak_rate = 0.008        # water a leak lets in each second: alone, 125 s to founder
+pump_rate = 0.002        # her own pumps, worked by idle hands, each second
+pump_seat = 0.004        # a seat at the pumps besides
+water_drag = 0.6         # speed lost with water enough to founder her
+list_deg = 12.0          # her list with all that water on one side
+awash_deg = 4.0          # past this the gun deck's ports on her low side are shut
+gun_reach = 2.0          # metres fore and aft of a gun, at her height, a hit may
+gun_hit_chance = 0.4     # dismount her, at this chance
+mast_share = [0.3, 0.45, 0.25]  # fore, main, mizzen: their shares of her sail
+mast_cuts = 8            # cuts in one mast's rigging and she goes by the board
+jury_power = 0.5         # a jury mast's share of the sail she had
+plug_time = 15.0         # seconds of one worker to plug a shot hole
+remount_time = 20.0      # to sway a dismounted gun back on her carriage
+splice_time = 8.0        # to splice one cut in a mast's rigging
+jury_time = 45.0         # to jury-rig a fallen mast

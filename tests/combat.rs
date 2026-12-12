@@ -156,12 +156,21 @@ fn chain_flies_slower_and_cuts_her_rigging_and_her_sail_power() {
 
     let t = &world.tuning;
     let her = &mut world.ships[1];
-    assert!((her.sail_power(t) - (1.0 - t.ship.rig_cut)).abs() < 1e-5);
-    her.rigging = 1000;
+    // One mast's rigging is cut once, and she loses that much of its share.
+    let cut: Vec<usize> = (0..3).filter(|m| her.masts[*m].cuts == 1).collect();
+    assert_eq!(cut.len(), 1, "one mast cut: {:?}", her.masts);
+    let share = t.damage.mast_share[cut[0]];
+    assert!((her.sail_power(t) - (1.0 - share * t.ship.rig_cut)).abs() < 1e-5);
+    // Every mast gone by the board leaves her the floor.
+    let whole_masts = her.masts;
+    for mast in &mut her.masts {
+        mast.down = true;
+    }
     assert_eq!(her.sail_power(t), t.ship.rig_floor);
     her.sail = 2;
     let cut = naval::sailing::target_speed(her, t);
-    her.rigging = 0;
+    her.masts = whole_masts;
+    her.masts[cut_index(&whole_masts)].cuts = 0;
     let whole = naval::sailing::target_speed(her, t);
     assert!(cut < whole * (t.ship.rig_floor + 0.01));
 }
@@ -182,10 +191,14 @@ fn grape_spreads_into_balls_and_sweeps_her_crews_without_holing_her() {
     assert_eq!(fired, 4);
     let per = world.tuning.ship.grape_per_crew as usize;
     assert!(balls_in >= per, "only {balls_in} grape balls of 4 shots found her");
-    assert_eq!(lost, balls_in / per);
+    assert_eq!(lost, (balls_in / per).min(6), "a crew lost each {per} balls, while she has any");
     assert_eq!(world.ships[1].crews, 6 - lost as u32);
     assert_eq!(world.ships[1].hits, 0, "grape does not hole her");
     assert!(gun_crews::crews_at_guns(&world.ships[1]) <= world.ships[1].crews);
+}
+
+fn cut_index(masts: &[naval::damage::Mast; 3]) -> usize {
+    (0..3).find(|m| masts[*m].cuts > 0).unwrap_or(0)
 }
 
 #[test]

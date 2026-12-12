@@ -11,7 +11,7 @@ use crate::sailing::{Ship, Side};
 use crate::{SEATS, World};
 
 /// The starts there are, for `start` in the tuning.
-pub const STARTS: &[&str] = &["open_sea", "port_gun", "starboard_gun", "lower_gun", "target_forward", "helm"];
+pub const STARTS: &[&str] = &["open_sea", "port_gun", "starboard_gun", "lower_gun", "target_forward", "helm", "damaged"];
 
 /// Builds the start named `name` into a fresh world.
 pub fn build(world: &mut World, name: &str) {
@@ -39,6 +39,21 @@ pub fn build(world: &mut World, name: &str) {
     gun_crews::station_crews(&mut world.ships[0], theirs);
     gun_crews::station_crews(&mut world.ships[1], ours);
 
+    // A ship that has been in a fight: shot holes at her waterline on the side
+    // toward her, water in her, a gun off its carriage and her mizzen gone.
+    if name == "damaged" {
+        for along in [-6.0f32, 4.0, 12.0] {
+            let id = world.ids.next_id();
+            world.ships[0].leaks.push(crate::damage::Leak { id, along, board: Board::Port, work: 0.0 });
+        }
+        let own = &mut world.ships[0];
+        own.water = [0.3, 0.05];
+        own.guns[7].dismounted = true;
+        own.masts[2] = crate::damage::Mast { cuts: 0, down: true, jury: false, work: 0.0 };
+        own.masts[0].cuts = 2;
+        own.rigging = 2 + world.tuning.damage.mast_cuts;
+    }
+
     // The crew: seat 0 on deck by the start; the others below until their
     // seats press a button.
     let (deck, station) = match name {
@@ -47,6 +62,7 @@ pub fn build(world: &mut World, name: &str) {
         "starboard_gun" => (Deck::Upper, Some(Station::Gun(4))),
         "lower_gun" => (Deck::Lower, Some(Station::Gun(7))),
         "helm" => (Deck::Upper, Some(Station::Helm)),
+        "damaged" => (Deck::Lower, None),
         other => panic!("no start called {other:?}; there are {STARTS:?}"),
     };
     for seat in 0..SEATS {
@@ -54,7 +70,8 @@ pub fn build(world: &mut World, name: &str) {
         let pos = match station {
             Some(Station::Gun(i)) => gun_stand(i),
             Some(Station::Helm) => HELM,
-            None => muster_point(seat),
+            _ if seat == 0 && name == "damaged" => crate::damage::PUMP + vec2(1.0, 0.0),
+            _ => muster_point(seat),
         };
         world.crew.push(Sailor { seat, aboard: seat == 0, deck, pos, facing: 0.0, stride: 0, station });
     }
@@ -82,6 +99,13 @@ fn new_ship(world: &mut World, side: Side, pos: Vec2, heading: f32, sail: u8, ro
         },
         engaged: Board::Port,
         scars: Vec::new(),
+        leaks: Vec::new(),
+        water: [0.0; 2],
+        masts: Default::default(),
+        parties: match side {
+            Side::Ours => world.tuning.ship.parties,
+            Side::Theirs => world.tuning.enemy.parties,
+        },
         guns: Vec::new(),
         order: Order::HoldFire,
         shot: Shot::Round,

@@ -1,6 +1,7 @@
 //! What a step costs. Rollback may step one frame twelve times over, so a step
 //! must stay well under a millisecond with every gun's shell in the air, four
-//! seats aboard and the AI gun crews laying and firing. Grape is the worst
+//! seats aboard, the AI gun crews laying and firing and both ships' parties
+//! mending. Grape is the worst
 //! case: every gun's bag of balls in the air at once.
 
 mod common;
@@ -26,6 +27,16 @@ fn a_step_with_two_broadsides_of_grape_in_the_air_costs_well_under_a_millisecond
             gun.shot = naval::Shot::Grape;
         }
     }
+    // Both ships holed as deep as they go, a mast down and, once fired, a gun
+    // off her carriage, so the parties and the pumps have work too.
+    for k in 0..2 {
+        let ship = &mut world.ships[k];
+        for n in 0..naval::damage::LEAKS {
+            let board = if n % 2 == 0 { naval::gunnery::Board::Port } else { naval::gunnery::Board::Starboard };
+            ship.leaks.push(naval::damage::Leak { id: 1000 + n as u32 + 100 * k as u32, along: n as f32 * 3.0 - 12.0, board, work: 0.0 });
+        }
+        ship.masts[2].down = true;
+    }
     let mut events = Vec::new();
     for k in 0..2 {
         for i in 0..12 {
@@ -33,6 +44,8 @@ fn a_step_with_two_broadsides_of_grape_in_the_air_costs_well_under_a_millisecond
         }
     }
     assert_eq!(world.shells.len(), 24 * world.tuning.gunnery.grape_balls as usize);
+    world.ships[0].guns[11].dismounted = true;
+    world.ships[1].guns[11].dismounted = true;
     let steps = 600;
     let start = std::time::Instant::now();
     let mut flying = 0;

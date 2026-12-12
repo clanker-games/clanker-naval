@@ -2,9 +2,27 @@
 
 The milestones are in `design.md`. This is where the work stands.
 
-## Status, 2026-12-11
+## Status, 2026-12-12
 
-**M3 (the enemy fights back) is built and tested headless, with rollback sync checked in memory for 2 and 4 peers. M1 to M3 have not been played in the window or over a real network yet.** The game starts at `start = "open_sea"`; the other starts are for tuning and the tests.
+**M4 (damage and repair) is built and tested headless, with rollback sync checked in memory for 2 and 4 peers. M1 to M4 have not been played in the window or over a real network yet.** The game starts at `start = "open_sea"`; the other starts are for tuning and the tests. `start = "damaged"` puts seat 0 by the pumps of a ship already holed, listing, a gun off her carriage and the mizzen down.
+
+### M4
+
+- Built:
+  - **Leaks** (`damage.rs`): round or chain in the hull at or below `waterline` (1.2 m) springs a leak there (`Holed`), up to 8 a ship. Water is kept per side as a share of what founders her: each leak lets in `leak_rate` a second on its side, her own pumps take out `pump_rate`, and at 1 she founders and strikes (`Foundered`, `Struck`).
+  - **Slowing and listing**: water slows her (`water_drag` of her speed at founding). The difference between the sides lists her (`list_deg` with all the water on one side), and the list is part of her roll, so it moves where her own shot falls and the AI crews lay for it like the roll. Past `awash_deg` the gun deck's ports on the low side are shut and those guns do not fire.
+  - **Masts** (`damage.rs`): fore, main and mizzen, each with its share of her sail (`mast_share`). Chain in the rigging cuts the nearest standing mast: each cut takes `rig_cut` of that mast's share, and `mast_cuts` cuts bring it down (`MastLost`). Sail power is the masts' shares added, never below `rig_floor`. A jury mast gives back `jury_power` of a fallen mast's share.
+  - **Dismounted guns**: a hull hit within `gun_reach` of a gun, at her height and on her side, throws her off her carriage at `gun_hit_chance` (`Dismounted`). Whoever manned her is thrown clear, and she does not fire until remounted.
+  - **Repairs**: each ship has `parties` repair parties (2), each at one job, worst first: leaks, then a fallen mast's jury rig, then dismounted guns on the engaged side, then the rest, then cut rigging. Each takes `plug_time`, `jury_time`, `remount_time` or `splice_time` of work (`Repaired`). The enemy's parties work by the same rules.
+  - **Seats at work** (`crew.rs`): on the gun deck `a` by the pumps mans them (`Pumping`, `pump_seat` more a second for each seat), and `a` by a leak, a dismounted gun or (on the weather deck) a cut or fallen mast works that job (`Mending`), one second of work a second. A party leaves a seat's job to her and takes the next. A finished job puts her back on her feet; `b` leaves.
+  - **Views**: the deck view draws the pumps, leaks spurting, water on the low side, the parties at work, dismounted guns askew and a fallen mast over the side or its jury mast, and adds WATER, LEAKS and LIST to the panel, with hints for the pumps and each job. The gun view shows WATER, PORT SHUT when the list shuts that gun's port, and WE ARE SINKING or SHE IS SINKING when a ship founders.
+- Choices made are under "Defaults taken in M4" in `design.md`.
+- Balance, headless at `start = "helm"`, five seeds: with our crews firing she strikes in 34 to 66 s; we take 9 to 19 hits, up to 7 leaks and once water to 75% with a 9 degree list. With our crews holding fire we strike by hits in 98 to 138 s with 4 to 6 leaks open, water 22 to 46%, a list of 3 to 6 degrees and our sail down to 20 to 33%. No ship foundered: her shot strikes high (her crews aim 2.5 m up), so leaks come from her misses low.
+- Checks, as tests (11 new in `damage.rs`): a low hit springs a leak and a high one does not; water rises as leaks less pumps, lists her toward the leaks and slows her; the list is in her roll and carries her shot further; a hard list shuts the low gun-deck ports; pumps, a seat at them, and founding; a hit beside a gun dismounts her and throws her gun captain clear, and a party remounts her in `remount_time`; chain brings down the nearest mast, sail power drops by its share, and a jury rig gives back part of it; the parties' order of jobs, leaving a seat's job to her; a seat plugs a leak in `plug_time` and steps back; the enemy mends by the same rules; the deck view's pumps, leaks, parties, a dismounted gun and a fallen mast; determinism and restore at `start = "damaged"`. `combat.rs`'s chain test now checks per-mast cuts, and `sailing.rs` takes her crews off so her shot does not slow us. `cost.rs` now holes both ships 8 times with a mast down.
+- Sync results (release build, `rollback.rs`): 2 peers, 2 to 6 frames of lag and 10% loss: no desync, about 0.6 to 0.7 frames resimulated a frame, deepest 7, never waited. 4 peers, same link: no desync, 1.6 to 1.7 a frame, deepest 8. 4 peers on a bad link (4 to 12 frames, 25% loss): no desync, 2.6 to 2.7 a frame, deepest 12, waited 10 to 18 frames in 900. Longest frame of rollback work 0.4 ms.
+- **Frame cost**: a sim step with grape from all 24 guns in the air, 16 leaks, both parties mending and four seats costs about 0.01 ms.
+- Screenshots: `docs/shots/m4_gun_deck_damage.png` (the gun deck at `start = "damaged"`: pumps, three leaks, water to port, the parties, the dismounted gun), `docs/shots/m4_weather_deck_mast_down.png` (the weather deck with the mizzen over the side).
+- Not tested: `cargo play` in a window, and two machines over iroh. A fallen mast is not drawn on her in the gun view.
 
 ### M3
 
@@ -55,7 +73,8 @@ The milestones are in `design.md`. This is where the work stands.
 
 ## Next
 
-- The owner plays M1 to M3 and judges: whether she is too hard or too easy (`[enemy] error_*`, `crews`, `range`; `[ship] hits_to_strike`); whether chain and grape feel worth loading; whether 15 s is right for crews to cross.
-- M4, the damage model: the open question in `design.md`. M3's hull count, rigging cut and grape crew losses are placeholders for it.
+- The owner plays M1 to M4 and judges: whether she is too hard or too easy (`[enemy] error_*`, `crews`, `range`; `[ship] hits_to_strike`); whether chain and grape feel worth loading; whether 15 s is right for crews to cross.
+- From M4, to judge: whether leaks come often enough (her crews aim high, so few shots hole us low); whether pumping and mending are worth leaving a gun for; how fast she should list and sink (`[damage]`).
+- M5: ship classes, several enemies, a better wind.
 - From M1 and M2, also to judge: whether laying a gun by eye and reading the splash is satisfying at 200 to 600 m; whether the enemy reads well enough on the ladder (`ladder_scale`, `vertical_scale`); the deck view's orientation; how good the AI crews should be (`[crew]`).
 - A first co-op game over iroh on two machines, with `cargo play`.

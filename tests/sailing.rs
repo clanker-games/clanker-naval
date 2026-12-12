@@ -9,7 +9,8 @@ use naval::angle;
 use naval::sailing::{off_wind, target_speed};
 
 fn speed_on(compass: f32) -> f32 {
-    let mut world = world("open_sea");
+    // Her guns quiet, so no shot slows us.
+    let mut world = world_with("open_sea", |t| t.enemy.crews = 0);
     world.ships[0].heading = angle::from_compass(compass);
     hold(&mut world, Input::NONE, 60 * 60);
     world.own_ship().speed

@@ -460,15 +460,22 @@ fn gun_hud(world: &World, i: u32, d: &mut DrawList) {
         d.rect(Rect::new(100.0, 52.0, 100.0, 5.0), SMOKE[0]).tag("hud", 3);
         d.rect(Rect::new(100.0, 52.0, (100.0 * done).round(), 5.0), BRASS[1]).tag("hud", 3);
     }
+    if crate::damage::awash(ship, i, &world.tuning) && !ship.struck {
+        hud::text(d, vec2(36.0, 72.0), "PORT SHUT: SHE LISTS THIS WAY", RED[2]);
+    }
     let strike = world.tuning.ship.hits_to_strike;
     if ship.hits > 0 && !ship.struck {
         hud::text(d, vec2(SCREEN_W - 140.0, 38.0), format!("OUR HULL {}/{strike}", ship.hits), RED[2]);
     }
+    let water = crate::damage::water(ship);
+    if (water > 0.005 || !ship.leaks.is_empty()) && !ship.struck {
+        hud::text(d, vec2(SCREEN_W - 140.0, 50.0), format!("WATER {:.0}%", water * 100.0), RED[2]);
+    }
     if let Some(enemy) = world.ships.iter().find(|s| s.side == Side::Theirs) {
         if ship.struck {
-            hud::big(d, SCREEN_W / 2.0, 70.0, "WE STRIKE OUR COLOURS", RED[2]);
+            hud::big(d, SCREEN_W / 2.0, 70.0, crate::deck_view::strike_banner(ship, true), RED[2]);
         } else if enemy.struck {
-            hud::big(d, SCREEN_W / 2.0, 70.0, "SHE STRIKES HER COLOURS", YELLOW);
+            hud::big(d, SCREEN_W / 2.0, 70.0, crate::deck_view::strike_banner(enemy, false), YELLOW);
         } else if enemy.hits > 0 {
             hud::text(d, vec2(SCREEN_W - 140.0, 26.0), format!("HITS {}/{}", enemy.hits, world.tuning.ship.hits_to_strike), FOAM);
         }

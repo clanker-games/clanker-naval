@@ -6,10 +6,11 @@ use engine::prelude::*;
 
 use crate::angle::{self, PI};
 use crate::crew::{self, Deck, PX_PER_M, Reach, Station};
+use crate::damage::{self, Job, MAST_X, PUMP};
 use crate::gun_crews::{self, Order};
 use crate::gunnery::{self, Board, EffectKind, GUNS, GunCrew};
 use crate::sailing::Ship;
-use crate::hud::{self, FOAM, RED, SAIL, SEA, YELLOW};
+use crate::hud::{self, BRASS, FOAM, RED, SAIL, SEA, WOOD, YELLOW};
 use crate::sailing::{self, Side};
 use crate::space;
 use crate::{SCREEN_H, SCREEN_W, World};
@@ -101,6 +102,12 @@ pub fn draw(world: &World, seat: u32, d: &mut DrawList) {
         let p = CENTER + vec2(x, m.board.sign() * 14.0);
         let gun = &own.guns[i as usize];
         let frame = if gun.reload > 0 { 1 } else { gun_frame };
+        if gun.dismounted {
+            // Off her carriage, slewed round and fallen inboard.
+            let p = p - vec2(0.0, m.board.sign() * 4.0);
+            d.sprite("cannon_top", p).frame(1).rotate(gunnery::bearing(i, gun) + 0.9).tag("dismounted", i);
+            continue;
+        }
         d.sprite("cannon_top", p).frame(frame).rotate(gunnery::bearing(i, gun)).tag("cannon", i);
         // The AI crew at every gun no seat mans, facing out over her; a crew
         // crossing from the other side, on her centreline.
@@ -120,15 +127,24 @@ pub fn draw(world: &World, seat: u32, d: &mut DrawList) {
         }
     }
 
+    draw_damage(world, deck, d);
+
     // The crew of every seat on this deck: this seat's own sailor, and her mates
     // with their seat's number over them.
     for mate in world.crew.iter().filter(|m| m.aboard && m.deck == deck) {
         let (pos, facing) = match mate.station {
             Some(Station::Helm) => (crew::HELM, 0.0),
             Some(Station::Gun(i)) => (crew::gun_stand(i), gunnery::mount(i).board.beam()),
-            None => (mate.pos, mate.facing),
+            Some(Station::Pump | Station::Mend(_)) | None => (mate.pos, mate.facing),
         };
-        let frame = if mate.stride == 0 { 0 } else { mate.stride / 8 % 4 };
+        let working = matches!(mate.station, Some(Station::Pump | Station::Mend(_)));
+        let frame = if working {
+            (tick / 10 % 4) as u32
+        } else if mate.stride == 0 {
+            0
+        } else {
+            mate.stride / 8 % 4
+        };
         let p = to_screen(pos);
         if mate.seat == seat {
             d.sprite("crew_top", p).frame(frame).rotate(facing).tag("sailor", seat);
@@ -151,6 +167,84 @@ pub fn draw(world: &World, seat: u32, d: &mut DrawList) {
     }
 
     deck_hud(world, seat, d);
+}
+
+/// The banner when a ship strikes: sinking if the water took her.
+pub fn strike_banner(ship: &Ship, ours: bool) -> &'static str {
+    match (damage::water(ship) >= 0.999, ours) {
+        (true, true) => "WE ARE SINKING",
+        (true, false) => "SHE IS SINKING",
+        (false, true) => "WE STRIKE OUR COLOURS",
+        (false, false) => "SHE STRIKES HER COLOURS",
+    }
+}
+
+/// What shot has done to our ship on the deck shown, and her people at it:
+/// the sea through the leaks and the pumps on the gun deck, fallen masts on
+/// the weather deck, and her repair parties at their jobs.
+fn draw_damage(world: &World, deck: Deck, d: &mut DrawList) {
+    let own = world.own_ship();
+    let tick = world.tick;
+    if deck == Deck::Lower {
+        // Water sloshing on the low side once there is some, under the pumps
+        // and the leaks.
+        let water = damage::water(own);
+        if water > 0.05 {
+            let low = if damage::list(own, &world.tuning) >= 0.0 { 1.0 } else { -1.0 };
+            let width = 4.0 + 60.0 * water;
+            let y = CENTER.y + low * (24.0 - width / 2.0) - width / 2.0;
+            d.rect(Rect::new(CENTER.x - 70.0, y, 120.0, width), Color::rgba(42, 110, 140, 90)).tag("bilge", 0);
+        }
+        // The pumps: two brass barrels on the centreline.
+        let p = to_screen(PUMP);
+        d.rect(Rect::new(p.x - 8.0, p.y - 5.0, 16.0, 10.0), WOOD[0]).tag("pump", 0);
+        d.circle(p + vec2(-4.0, 0.0), 3.0, BRASS[1]).tag("pump", 0);
+        d.circle(p + vec2(4.0, 0.0), 3.0, BRASS[1]).tag("pump", 0);
+        d.line(p + vec2(-4.0, -6.0), p + vec2(4.0, -6.0), BRASS[0]).tag("pump", 0);
+        // The sea spurting in at every leak, pulsing.
+        for leak in &own.leaks {
+            let Some((_, at)) = damage::place(own, Job::Leak(leak.id)) else { continue };
+            let p = to_screen(vec2(at.x, leak.board.sign() * crew::hull_half_width(at.x)));
+            let pulse = (tick / 6 + u64::from(leak.id)) % 3;
+            let r = 3.0 + pulse as f32;
+            let inward = vec2(0.0, -leak.board.sign() * (2.0 + pulse as f32 * 2.0));
+            d.circle(p, r + 1.0, SEA[2]).tag("leak", leak.id);
+            d.circle(p, r, SEA[5]).tag("leak", leak.id);
+            d.circle(p + inward, r - 1.0, SEA[6]).tag("leak", leak.id);
+            d.circle(p + inward * 1.6, 1.5, FOAM).tag("leak", leak.id);
+        }
+    } else {
+        // A fallen mast: its stump, and the mast and its yards over the side,
+        // or the jury mast in its place.
+        for (m, mast) in own.masts.iter().enumerate() {
+            if !mast.down {
+                continue;
+            }
+            let foot = to_screen(vec2(MAST_X[m], 0.0));
+            if mast.jury {
+                d.circle(foot, 2.0, WOOD[3]).tag("jury", m as u32);
+                d.line(foot - vec2(0.0, 18.0), foot + vec2(0.0, 18.0), WOOD[3]).tag("jury", m as u32);
+                continue;
+            }
+            let over = to_screen(vec2(MAST_X[m] - 6.0, 14.0));
+            d.circle(foot, 3.0, WOOD[0]).tag("fallen", m as u32);
+            d.line(foot, over, WOOD[2]).tag("fallen", m as u32);
+            d.line(foot + vec2(0.0, 1.0), over + vec2(0.0, 1.0), WOOD[1]).tag("fallen", m as u32);
+            let mid = (foot + over) / 2.0;
+            d.line(mid - vec2(14.0, -4.0), mid + vec2(14.0, -4.0), WOOD[2]).tag("fallen", m as u32);
+            d.rect(Rect::new(over.x - 6.0, over.y - 3.0, 14.0, 6.0), SAIL[0]).tag("fallen", m as u32);
+        }
+    }
+    // The repair parties, each at its job on this deck, at work.
+    for (n, job) in damage::party_jobs(world, 0).into_iter().enumerate() {
+        let Some((at_deck, at)) = damage::place(own, job) else { continue };
+        if at_deck != deck {
+            continue;
+        }
+        let at = vec2(at.x, at.y * 0.8);
+        let frame = ((tick / 10 + n as u64) % 4) as u32;
+        d.sprite("crew_top", to_screen(at)).frame(frame).rotate(angle::FRAC_PI_2).tag("party", n as u32);
+    }
 }
 
 /// A ship's shot holes along her sides, each at a point of her frame that
@@ -211,7 +305,7 @@ fn deck_hud(world: &World, seat: u32, d: &mut DrawList) {
     } else {
         "RUNNING"
     };
-    hud::panel(d, Rect::new(6.0, 6.0, 252.0, 68.0));
+    hud::panel(d, Rect::new(6.0, 6.0, 252.0, 80.0));
     hud::text(d, vec2(12.0, 10.0), format!("COURSE {} {}  {knots:.1} KN", hud::bearing3(course), hud::point8(course)), FOAM);
     hud::text(d, vec2(12.0, 22.0), format!("{sails}, {point}"), FOAM);
     hud::text(
@@ -231,6 +325,22 @@ fn deck_hud(world: &World, seat: u32, d: &mut DrawList) {
         format!("HULL {}/{}  RIG {:.0}%  CREWS {}", own.hits, t.ship.hits_to_strike, own.sail_power(t) * 100.0, own.crews),
         color,
     );
+    let water = damage::water(own);
+    let list = angle::deg(damage::list(own, t));
+    let flooding = !own.leaks.is_empty() || water > 0.005;
+    let side = if list > 0.05 {
+        " STBD"
+    } else if list < -0.05 {
+        " PORT"
+    } else {
+        ""
+    };
+    hud::text(
+        d,
+        vec2(12.0, 70.0),
+        format!("WATER {:.0}%  LEAKS {}  LIST {:.1}{side}", water * 100.0, own.leaks.len(), list.abs()),
+        if flooding { RED[2] } else { FOAM },
+    );
     let deck = match sailor.deck {
         Deck::Upper => "WEATHER DECK",
         Deck::Lower => "GUN DECK",
@@ -240,9 +350,9 @@ fn deck_hud(world: &World, seat: u32, d: &mut DrawList) {
     roster(world, seat, d);
     if let Some(enemy) = world.ships.iter().find(|s| s.side == Side::Theirs) {
         if own.struck {
-            hud::big(d, SCREEN_W / 2.0, 60.0, "WE STRIKE OUR COLOURS", RED[2]);
+            hud::big(d, SCREEN_W / 2.0, 60.0, strike_banner(own, true), RED[2]);
         } else if enemy.struck {
-            hud::big(d, SCREEN_W / 2.0, 60.0, "SHE STRIKES HER COLOURS", YELLOW);
+            hud::big(d, SCREEN_W / 2.0, 60.0, strike_banner(enemy, false), YELLOW);
         } else if enemy.hits > 0 {
             hud::text(d, vec2(272.0, 10.0), format!("HITS {}/{}", enemy.hits, t.ship.hits_to_strike), FOAM);
         }
@@ -252,12 +362,18 @@ fn deck_hud(world: &World, seat: u32, d: &mut DrawList) {
     let taken = crew::taken_by_others(world, seat);
     let hint = match sailor.station {
         _ if !sailor.aboard => "PRESS ANY BUTTON TO COME ON DECK".to_string(),
+        Some(Station::Pump) => format!("PUMPING, WATER {:.0}%  B LEAVE", damage::water(own) * 100.0),
+        Some(Station::Mend(job)) => {
+            format!("{} {:.0}%  B LEAVE", damage::job_doing(own, job), damage::progress(own, job, t) * 100.0)
+        }
         Some(Station::Helm) => {
             let next = own.order.toggled().name();
             let shot = own.shot.next().name();
             format!("ARROWS STEER AND SAIL  A {next}  START {shot}  B LEAVE")
         }
-        _ => match crew::in_reach(sailor.deck, sailor.pos, t.deck.reach, &taken) {
+        _ => match crew::in_reach(own, sailor.deck, sailor.pos, t.deck.reach, &taken) {
+            Some(Reach::Pump) => "A MAN THE PUMPS".to_string(),
+            Some(Reach::Mend(job)) => format!("A {}", damage::job_name(own, job)),
             Some(Reach::Helm) => "A TAKE THE HELM".to_string(),
             Some(Reach::Ladder) => match sailor.deck {
                 Deck::Upper => "A DOWN TO THE GUN DECK".to_string(),
@@ -292,6 +408,8 @@ fn roster(world: &World, seat: u32, d: &mut DrawList) {
                 let side = if m.board == Board::Port { "PORT" } else { "STBD" };
                 format!("{deck} {side} {} GUN", ["AFT", "WST", "FWD"][m.slot as usize])
             }
+            Some(Station::Pump) => "PUMPS".to_string(),
+            Some(Station::Mend(job)) => damage::job_doing(world.own_ship(), job).to_string(),
             None if mate.deck == Deck::Upper => "WEATHER DECK".to_string(),
             None => "GUN DECK".to_string(),
         };

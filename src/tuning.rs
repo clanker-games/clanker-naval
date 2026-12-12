@@ -16,6 +16,7 @@ pub struct Tuning {
     pub deck: DeckTuning,
     pub crew: CrewTuning,
     pub enemy: EnemyTuning,
+    pub damage: DamageTuning,
 }
 
 impl Default for Tuning {
@@ -73,8 +74,8 @@ pub struct ShipTuning {
     pub rig_length: f32,
     pub rig_beam: f32,
     pub rig_height: f32,
-    /// The share of her sail power each rigging hit takes, and the least she
-    /// keeps however cut up she is.
+    /// The share of a mast's sail each chain cut in its rigging takes, and the
+    /// least sail power she keeps however cut up she is.
     pub rig_cut: f32,
     pub rig_floor: f32,
     /// The gun crews of the crew's ship, one a gun when whole.
@@ -83,6 +84,8 @@ pub struct ShipTuning {
     pub shift_time: f32,
     /// Grape balls into her that cost her one gun crew.
     pub grape_per_crew: u32,
+    /// Her repair parties: carpenters and the bosun's mates, each at one job.
+    pub parties: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -163,6 +166,45 @@ pub struct EnemyTuning {
     /// upper battery inside `chain_range`, round shot beyond.
     pub grape_range: f32,
     pub chain_range: f32,
+    /// Her repair parties, as `[ship]` has ours.
+    pub parties: u32,
+}
+
+/// Where shot hurts a ship, how she floods and lists, and how long her people
+/// take to set it right. Every ship takes damage and mends it by these.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DamageTuning {
+    /// A hull hit this many metres above the sea or lower springs a leak.
+    pub waterline: f32,
+    /// Water a leak lets in, and the ship's pumps worked by idle hands take
+    /// out, each second, as a share of the water that founders her.
+    pub leak_rate: f32,
+    pub pump_rate: f32,
+    /// What a seat at the pumps takes out besides, each second.
+    pub pump_seat: f32,
+    /// The share of her speed lost with water enough to founder her.
+    pub water_drag: f32,
+    /// Her list, degrees, with all the water that founders her on one side.
+    pub list_deg: f32,
+    /// Past this list the gun deck's ports on her low side are shut.
+    pub awash_deg: f32,
+    /// A hull hit at a gun's height within this many metres fore and aft of a
+    /// gun on that side may dismount her, at this chance.
+    pub gun_reach: f32,
+    pub gun_hit_chance: f32,
+    /// Her masts' shares of her sail power: fore, main, mizzen.
+    pub mast_share: [f32; 3],
+    /// Chain cuts into one mast's rigging that bring her down.
+    pub mast_cuts: u32,
+    /// The share of a mast's sail a jury rig gives back.
+    pub jury_power: f32,
+    /// Seconds of one worker to plug a leak, remount a gun, splice one cut and
+    /// jury-rig a fallen mast. Two at a job work twice as fast.
+    pub plug_time: f32,
+    pub remount_time: f32,
+    pub splice_time: f32,
+    pub jury_time: f32,
 }
 
 /// The AI gun crews that work the guns no seat mans.

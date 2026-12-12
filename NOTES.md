@@ -17,11 +17,15 @@ v0.3, dated today, and commits nothing. -->
 - The enemy fights back: her crews work her guns, her shot holes your hull, and after 30 hits you strike your colours.
 - Load round, chain or grape: press Start at a gun to change its shot, or at the helm to change what the gun crews load. Chain cuts her rigging and slows her; grape kills her gun crews.
 - The enemy turns to bring her broadside to bear, and her crews cross to the side she fights, which takes them a while.
+- Shot below the waterline springs leaks: water slows the ship and lists her, a hard list shuts the gun deck's ports on the low side, and too much water sinks her.
+- Masts can be shot away with chain, and guns knocked off their carriages, on both ships.
+- Repair parties plug leaks, remount guns, splice rigging and rig a jury mast. Press A by the pumps to man them, or by any damage to lend a hand.
 
 ## Interface
 
 - A crew list under the compass shows where each friend is aboard, and friends on deck show their number.
 - The deck view shows your hull, rigging and how many gun crews you have left, and shot holes in both ships' sides.
 - The gun view shows what each gun is loaded with, and enemy shot striking your own ship.
+- The deck view shows leaks, water below, the pumps, the repair parties at work, dismounted guns and fallen masts, with your water, leaks and list in the panel.
 
 ## Fixes

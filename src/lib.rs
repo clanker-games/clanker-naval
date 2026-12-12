@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod angle;
 pub mod crew;
+pub mod damage;
 pub mod deck_view;
 pub mod gun_crews;
 pub mod gun_view;
@@ -25,6 +26,7 @@ pub mod space;
 pub mod tuning;
 
 pub use crew::{Deck, Sailor, Station};
+pub use damage::Job;
 pub use gun_crews::Order;
 pub use gunnery::{Effect, EffectKind, Gun, GunCrew, Shell, Shot};
 pub use sailing::Ship;
@@ -49,6 +51,9 @@ pub enum Event {
     /// A seat took a gun, the helm, or went up or down a ladder.
     MannedGun { seat: u32, gun: u32 },
     TookHelm { seat: u32 },
+    /// A seat manned the pumps, or set to a job of repair.
+    Pumping { seat: u32 },
+    Mending { seat: u32, job: Job },
     LeftStation { seat: u32 },
     ChangedDeck { seat: u32, deck: Deck },
     /// The seat at the helm gave the gun crews an order.
@@ -71,7 +76,20 @@ pub enum Event {
     CrewLost { ship: u32, gun: Option<u32> },
     /// A gun crew of a ship reached a gun on her other side.
     CrewShifted { ship: u32, gun: u32 },
-    /// A ship took her last hit and struck her colours.
+    /// A shot below her waterline sprang a leak, `along` metres forward of
+    /// her middle.
+    Holed { ship: u32, leak: u32, along: f32 },
+    /// A shot knocked one of her guns off its carriage.
+    Dismounted { ship: u32, gun: u32 },
+    /// Chain cut the last of a mast's rigging and it went by the board: 0 the
+    /// foremast, 1 the main, 2 the mizzen.
+    MastLost { ship: u32, mast: u32 },
+    /// Her people finished a job: a leak plugged, a gun remounted, a mast
+    /// jury-rigged or a cut spliced.
+    Repaired { ship: u32, job: Job },
+    /// The water in her rose past what she can float with.
+    Foundered { ship: u32 },
+    /// A ship took her last hit, or foundered, and struck her colours.
     Struck { ship: u32 },
 }
 
@@ -169,6 +187,8 @@ impl Game for World {
             gunnery::reload(ship, &self.tuning);
         }
         gunnery::fly_shells(self, events);
+        // Every ship floods through her leaks and pumps, and her people mend.
+        damage::step(self, events);
         let tick = self.tick;
         self.effects.retain(|effect| !effect.finished(tick));
     }
@@ -200,6 +220,16 @@ impl Game for World {
             if at_guns > ship.crews {
                 return Err(format!("ship {} has {at_guns} crews at her guns and only {} alive", ship.id, ship.crews));
             }
+            let water = damage::water(ship);
+            if ship.water.iter().any(|w| *w < 0.0) || water > 1.0 + 1e-4 {
+                return Err(format!("ship {} has water {:?}", ship.id, ship.water));
+            }
+            if ship.leaks.len() > damage::LEAKS {
+                return Err(format!("ship {} has {} leaks", ship.id, ship.leaks.len()));
+            }
+            if ship.masts.iter().any(|m| m.jury && !m.down) {
+                return Err(format!("ship {} has a jury mast where her mast stands", ship.id));
+            }
             if ship.scars.len() > gunnery::SCARS {
                 return Err(format!("ship {} keeps {} shot holes", ship.id, ship.scars.len()));
             }
@@ -222,7 +252,17 @@ impl Game for World {
                 }
                 continue;
             }
+            match sailor.station {
+                Some(Station::Gun(i)) if self.ships[0].guns[i as usize].dismounted => {
+                    return Err(format!("seat {} mans gun {i}, which is dismounted", sailor.seat));
+                }
+                Some(Station::Mend(job)) if !damage::needed(&self.ships[0], job) => {
+                    return Err(format!("seat {} works {job:?}, which is done", sailor.seat));
+                }
+                _ => {}
+            }
             if let Some(station) = sailor.station
+                && station != Station::Pump
                 && self.crew.iter().any(|other| other.seat != sailor.seat && other.aboard && other.station == Some(station))
             {
                 return Err(format!("seat {} and another seat both work {station:?}", sailor.seat));

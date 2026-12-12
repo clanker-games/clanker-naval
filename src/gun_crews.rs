@@ -264,7 +264,7 @@ fn work_ship(world: &mut World, k: usize, events: &mut Vec<Event>) {
         if ours && manned_by_seat(world, i) {
             continue;
         }
-        if world.ships[k].guns[i as usize].crew != GunCrew::Manned {
+        if world.ships[k].guns[i as usize].crew != GunCrew::Manned || world.ships[k].guns[i as usize].dismounted {
             continue;
         }
         // The shot: the captain's on our ship, by range on hers. It goes in
@@ -300,8 +300,7 @@ fn work_ship(world: &mut World, k: usize, events: &mut Vec<Event>) {
         gun.elevation += (want_elev - gun.elevation).clamp(-elev_step, elev_step);
         let laid = (gun.train - want_train).abs() <= tolerance && (gun.elevation - want_elev).abs() <= tolerance;
         let in_range = lay.is_some_and(|lay| lay.bears && lay.elevation - gunnery::roll_on(i, roll) <= hi);
-        if order == Order::FireAsSheBears && gun.reload == 0 && laid && in_range {
-            gunnery::fire(world, k, i, events);
+        if order == Order::FireAsSheBears && gun.reload == 0 && laid && in_range && gunnery::fire(world, k, i, events).is_some() {
             new_error(world, k, i);
         }
     }
