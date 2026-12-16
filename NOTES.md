@@ -11,6 +11,14 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+## Interface
+
+## Fixes
+
+# v0.1 · 2026-12-16
+
+## Gameplay
+
 - Sail a two-decker against one enemy ship: walk the decks, take the helm, man any of twelve guns and lay them by eye on the enemy, reading the splashes.
 - Sail with up to three friends: each of you mans your own station, and press any button to come on deck.
 - Gun crews work every gun no one mans. They hold fire until whoever has the helm presses A to fire as she bears, and press it again to hold fire.
