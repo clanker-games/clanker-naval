@@ -11,11 +11,15 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
-- A build for Macs with Apple silicon, in the launcher and on the release page.
-
 ## Interface
 
 ## Fixes
+
+# v0.2 · 2026-12-19
+
+## Gameplay
+
+- A build for Macs with Apple silicon, in the launcher and on the release page.
 
 # v0.1 · 2026-12-16
 
