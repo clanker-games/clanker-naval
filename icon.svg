@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd9a0"/><stop offset="1" stop-color="#3f94a0"/></linearGradient><clipPath id="c"><rect x="1" y="1" width="62" height="62" rx="13"/></clipPath></defs>
+<g clip-path="url(#c)"><rect width="64" height="64" fill="url(#g)"/>
+<path d="M33 6 V46" fill="none" stroke="#5a3820" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M35 9 Q52 18 50 40 H35Z" fill="#ffffff" /><path d="M31 13 Q31 30 31 40 H10 Q25 30 31 13Z" fill="#f3e6c8" />
+<path d="M33 4 L45 6.500 L33 10Z" fill="#d8392f" />
+<path d="M4 43 H60 Q58 54 50 58 H14 Q7 54 4 43Z" fill="#4a2a18" /><path d="M5 45.500 H59.500 L58 50 H6.800Z" fill="#f0c050" />
+<rect x="16" y="46" width="4" height="4" rx="0" fill="#1c120c" /><rect x="27" y="46" width="4" height="4" rx="0" fill="#1c120c" /><rect x="38" y="46" width="4" height="4" rx="0" fill="#1c120c" /><rect x="49" y="46" width="4" height="4" rx="0" fill="#1c120c" />
+<path d="M0 56 Q8 51 16 56 T32 56 T48 56 T64 56 V64 H0Z" fill="#12485f" />
+</g></svg>
