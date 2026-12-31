@@ -79,6 +79,29 @@ fn report() {
 
 
 #[test]
+fn the_battle_is_time_played_until_a_ship_strikes() {
+    // Our crews fire and she strikes; they hold their fire and we do.
+    for ours_fire in [true, false] {
+        let mut world = world("helm");
+        if ours_fire {
+            press(&mut world, A);
+        }
+        for _ in 0..60 * 400 {
+            if world.ships.iter().any(|s| s.struck) {
+                break;
+            }
+            assert!(world.in_play(0), "step {}: the battle goes on", world.tick);
+            step(&mut world, Input::NONE);
+        }
+        assert_eq!((world.ships[0].struck, world.ships[1].struck), (!ours_fire, ours_fire));
+        // The banner stays, whatever the crew still does under it.
+        assert!(!world.in_play(0));
+        hold(&mut world, RIGHT, 120);
+        assert!(!world.in_play(0));
+    }
+}
+
+#[test]
 fn her_crews_aim_round_shot_at_our_waterline_and_ours_aim_higher() {
     let t = Tuning::default();
     let theirs = gun_crews::aim_height(Side::Theirs, Shot::Round, &t);

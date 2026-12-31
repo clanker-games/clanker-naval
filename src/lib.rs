@@ -212,6 +212,13 @@ impl Game for World {
         self.tuning = tuning;
     }
 
+    /// The launcher's time played (the engine's A226) leaves out a seat not on
+    /// deck, which waits for a press, and the sea after a ship has struck: the
+    /// battle is over, and only its banner is left.
+    fn in_play(&self, seat: u32) -> bool {
+        self.crew.get(seat as usize).is_some_and(|sailor| sailor.aboard) && !self.ships.iter().any(|ship| ship.struck)
+    }
+
     fn check_invariants(&self) -> Result<(), String> {
         let g = &self.tuning.gunnery;
         let arc = angle::rad(g.arc_deg) + 1e-4;

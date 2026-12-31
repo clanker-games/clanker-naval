@@ -227,6 +227,22 @@ fn the_starboard_battery_answers_a_ship_to_starboard() {
     assert!(fired.iter().all(|&i| gunnery::mount(i).board == Board::Starboard));
 }
 
+#[test]
+fn a_seat_s_time_played_is_its_time_on_deck() {
+    let mut world = world("open_sea");
+    hold_seats(&mut world, &[Input::NONE; 4], 30);
+    // Seat 0 has the deck from the start; the others wait for a press.
+    assert_eq!([0, 1, 2, 3].map(|seat| world.in_play(seat)), [true, false, false, false]);
+    step_seats(&mut world, &[Input::NONE, Input::NONE, RIGHT]);
+    hold_seats(&mut world, &[Input::NONE; 4], 30);
+    assert_eq!([0, 1, 2, 3].map(|seat| world.in_play(seat)), [true, false, true, false]);
+    // Away she goes below, and she plays on once a press brings her back.
+    hold_seats(&mut world, &[Input::NONE, Input::NONE, AWAY], 30);
+    assert!(!world.in_play(2) && world.in_play(0));
+    step_seats(&mut world, &[Input::NONE, Input::NONE, UP]);
+    assert!(world.in_play(2));
+}
+
 fn four_seat_run(script: &str) -> Run<World> {
     let script = Script::parse_inline(script).expect("a valid inline script");
     Run::<World>::new(5, Tuning { start: "helm".into(), ..Tuning::default() }, script)

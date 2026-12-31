@@ -6,6 +6,10 @@ The milestones are in `design.md`. This is where the work stands.
 
 **M4 (damage and repair) is built and tested headless, with rollback sync checked in memory for 2 and 4 peers. M1 to M4 have not been played in the window or over a real network yet.** The game starts at `start = "open_sea"`; the other starts are for tuning and the tests. `start = "damaged"` puts seat 0 by the pumps of a ship already holed, listing, a gun off her carriage and the mizzen down; `start = "her_masts"` puts seat 0 at the port waist gun looking at her with her foremast gone and a jury mizzen.
 
+### Time played, 2026-12-30
+
+The launcher shows how long a player really played (the engine's A226), at the owner's word: "can we show time played for each game? i don't want just how long it was opened, because if i pause a game or i am in the menu, it should not count that as play time", and "Do the rest". The engine leaves out its menu, the front and a paused match. `Game::in_play` leaves out a seat not yet on deck and the time after a ship has struck, when only the banner is left. Tests: `battles.rs` and `coop.rs`.
+
 ### After M4: her masts in the gun view, and her aim
 
 - **Her lost masts in the gun view** (`gun_view.rs`): each step of the range ladder is now her hull (`enemy_rNN`, with the bowsprit and ensign) and a sprite for each mast (`enemy_rNN_fore`, `_main`, `_mizzen`, with its sails and the rigging that holds it), all at one origin, drawn fore, mizzen, main so the main's stays lie over the others. A mast she has lost is left out: in its place a stump with the mast trailing over the side and its canvas awash at her waterline (tag `fallen`), or her jury mast, a short spar with one small sail (tag `jury`), drawn as the deck view draws ours. Hull-down, the last step draws neither. `art/make_assets.py` draws each layer with `side_ship(L, livery, part)`; the hand-drawn far ships are split by column (`FAR_MAST_COLUMNS`). The layers put back together differ from the old single drawing by a quarter of a percent of the pixels, where one mast's rigging crosses another's sails.
